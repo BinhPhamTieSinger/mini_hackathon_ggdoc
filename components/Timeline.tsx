@@ -25,7 +25,7 @@ export function Timeline({ members, tasks, from, to, pick }: { members: Person[]
           {nowAt >= 0 && nowAt < count && <b style={{ left: pct(nowAt + 0.5) }}>Today</b>}
         </div>
       </div>
-      {groups(members, tasks).map(({ person, rows }) => (
+      {groups(members, tasks, true).map(({ person, rows }) => (
         <section key={person.id} aria-label={person.name}>
           <h3>{person.name}</h3>
           {rows.map(({ task: t, depth }) => {
@@ -34,7 +34,7 @@ export function Timeline({ members, tasks, from, to, pick }: { members: Person[]
             return (
               <button type="button" key={t.id} className={`gantt-row${depth ? " sub" : ""}`} onClick={() => pick(t.id)}
                 aria-label={`${t.title}. ${stateText(t)}. ${shortDate(t.start_date)} to ${shortDate(t.due_date)}, ${hoursText(t.estimated_hours)}`}>
-                <span className="gantt-name">{t.title}</span>
+                <span className="gantt-name">{t.title}{t.partner_ids.length > 0 && <span className="muted"> (shared)</span>}</span>
                 <span className="gantt-track">
                   {mondays.map((i) => <i key={i} className="tick" style={{ left: pct(i) }} />)}
                   {nowAt >= 0 && nowAt < count && <i className="today" />}

@@ -12,7 +12,7 @@ export const GET = async (_req: Request, { params }: Ctx) => {
   const show = type.startsWith("image/") || type === "application/pdf";
   return new Response(bytes, {
     headers: {
-      "Content-Type": type.startsWith("text/") ? `${type}; charset=utf-8` : type,
+      "Content-Type": type,
       "Content-Disposition": `${show ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
       "Cache-Control": "private, max-age=300",
       ...(type !== "application/pdf" && { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; sandbox" }),

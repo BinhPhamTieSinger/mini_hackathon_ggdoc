@@ -86,7 +86,7 @@ export function sampleProject(ids: { id: string; join: string; view: string; tok
       id: `t${i + 1}`, parent_id: under ? idOf(under) : null, title, description: about, skill, estimated_hours,
       start_date: today(day(start)), due_date: today(day(due)), owner_id, partner_ids: partner ? [partner] : [], pending: false, reason,
       // Huy can't get to this one, so he asked Trang. Switch to Trang to answer.
-      offer: title === STUCK ? { to: "trang", by: "huy", kind: "move", due_date: today(day(18)), reason: "I have two exams this week." } : null,
+      offer: title === STUCK ? { to: "trang", by: "huy", from: "huy", kind: "move", due_date: today(day(18)), reason: "I have two exams this week." } : null,
       moves: title !== MOVED ? [] : [{
         kind: "move", from: "huy", to: "trang", by: "minh", at: at(13, 12), reason: "The proof was two words and nobody could find a draft.", held: 1.5, old_due_date: today(day(12)),
         old_proof: { type: "text", value: "Method done.", note: null, file: null, submitted_at: at(12, 22), confirmed: false },

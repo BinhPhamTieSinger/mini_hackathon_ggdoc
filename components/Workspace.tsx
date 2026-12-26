@@ -1,10 +1,10 @@
 "use client";
 import QRCode from "qrcode";
 import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
-import { addDays, api, dayOf, getToken, hoursText, longDate, names, shortDate, timeLeft } from "@/lib/client";
+import { addDays, api, claimKey, dayOf, forgetToken, getToken, hoursText, longDate, names, shortDate, timeLeft } from "@/lib/client";
 import { ordered } from "@/lib/layout";
 import { docId } from "@/lib/doc";
-import { AI_ID, BY_LEADER, WORDS_PER_HOUR, balance, LIMITS, canBeStrong, canReplace, checksNeeded, flagsOf, isOn, isOverdue, maxPartners, namer, offerHours, reviewProblem, sharesOf, splitProblem, team, today } from "@/lib/rules";
+import { AI_ID, BY_LEADER, WORDS_PER_HOUR, balance, LIMITS, canBeStrong, canReplace, checksNeeded, deleteProblem, flagsOf, isOn, isOverdue, maxPartners, namer, offerHours, reviewProblem, sharesOf, splitProblem, team, today, versionOf } from "@/lib/rules";
 import { shrinkPhoto } from "@/lib/photo";
 import type { MemberView, Task } from "@/lib/types";
 import { Icon } from "./icons";
@@ -20,7 +20,15 @@ export function Workspace({ id }: { id: string }) {
   // In a sample project you can try being each person. The server allows it nowhere else.
   const [as, setAs] = useState<string | null>(null);
   const token = useCallback(() => (as ? `${getToken(id)}~${as}` : getToken(id)), [id, as]);
-  const load = useCallback(() => api<MemberView>(`/api/projects/${id}`, { token: token() }), [id, token]);
+  const [taken, setTaken] = useState(false);
+  const load = useCallback(() => {
+    if (claimKey(id)) setTaken(true);
+    return api<MemberView>(`/api/projects/${id}`, { token: token() }).catch((e) => {
+      // A key that doesn't work, such as a link copied halfway, must not stand in the way of the right one.
+      if (!as && e.status === 401) forgetToken(id);
+      throw e;
+    });
+  }, [id, as, token]);
   const { data: p, failure, put } = usePolling(load);
   const act: Act = useCallback(async (body) => {
     const next = await api<MemberView>(`/api/projects/${id}${body instanceof FormData ? "/files" : ""}`, { token: token(), body });
@@ -29,7 +37,7 @@ export function Workspace({ id }: { id: string }) {
   }, [id, put, token]);
 
   if (!p) {
-    if (failure?.status === 401) return <Problem title="You haven't joined on this browser">Open the join link your leader sent. If you joined before, use the same phone or computer and the same browser.</Problem>;
+    if (failure?.status === 401) return <Problem title="You haven't joined on this browser">Open the join link your leader sent. If you joined before, use the same browser, or open your private link from it.</Problem>;
     return failure ? <Problem title="We couldn't open this project">{failure.message}</Problem> : <Loading />;
   }
   const ctx: Ctx = { p, act, nameOf: namer(p.members) };
@@ -55,10 +63,45 @@ export function Workspace({ id }: { id: string }) {
           </div>
         )}
         {failure && <p className="small" role="status">{failure.message} Showing the last version we loaded.</p>}
+        {taken && <p className="note"><Icon name="alert" /><span>That private link belongs to someone else in this group. You&apos;re still signed in here as {p.me.name}.</span></p>}
+        {p.me.is_leader && <Deadline key={p.deadline} p={p} act={act} />}
         <details><summary>Assignment brief</summary><p className="brief muted">{p.brief_text}</p></details>
       </div>
       <Fragment key={p.me.id}>{p.status === "locked" ? <Progress {...ctx} /> : <Planning {...ctx} />}</Fragment>
     </>
+  );
+}
+
+function Deadline({ p, act }: { p: MemberView; act: Act }) {
+  const { run, busy, error } = useRun();
+  const id = useId();
+  const send = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const deadline = new FormData(e.currentTarget).get("deadline");
+    void run(() => act({ action: "set_deadline", deadline }));
+  };
+  return (
+    <details>
+      <summary>Change the deadline</summary>
+      <form className="stack" style={{ gap: 12, marginTop: 12 }} onSubmit={send}>
+        <label className="small muted" htmlFor={id}>{p.locked_at ? "Got an extension? The deadline can move later. Tasks keep their own due dates." : "Everyone has to accept the plan again after this."}</label>
+        <div className="row"><input className="input" style={{ width: "auto" }} id={id} name="deadline" type="date" required min={p.locked_at ? p.deadline : today()} defaultValue={p.deadline} /><button className="btn" disabled={busy}>Save</button></div>
+        <ErrorNote message={error} />
+      </form>
+    </details>
+  );
+}
+
+/** Access lives in one browser. This link is how someone moves to another one, or gets back in. */
+function MyLink({ p }: { p: MemberView }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => setUrl(`${location.origin}/p/${p.id}#me=${getToken(p.id)}`), [p.id]);
+  if (p.is_sample) return null;
+  return (
+    <section className="stack">
+      <div className="stack" style={{ gap: 6 }}><h2>Your private link</h2><p className="muted prose">Open it to continue on another phone or computer. Save it somewhere safe, because without it you can&apos;t get back in if you lose this browser. Don&apos;t share it: whoever has it can act as you.</p></div>
+      <div className="row">{url && <CopyLink url={url} label="Copy my private link" />}</div>
+    </section>
   );
 }
 
@@ -79,6 +122,7 @@ function Planning({ p, act, nameOf }: Ctx) {
       {p.me.is_leader || p.tasks.length > 0 ? <Plan p={p} act={act} nameOf={nameOf} /> : (
         <section className="stack" style={{ gap: 6 }}><h2>Plan</h2><p className="muted prose">{lead.name} will list the tasks and divide them. The plan appears here for you to check.</p></section>
       )}
+      <MyLink p={p} />
       {reviewing && <AcceptBar p={p} act={act} nameOf={nameOf} />}
     </>
   );
@@ -311,6 +355,7 @@ function TaskPanel({ id, ...ctx }: Ctx & { id: string }) {
   if (form === "edit" || form === "sub") return <TaskForm {...ctx} task={form === "edit" ? t : undefined} parent={form === "sub" ? t : undefined} close={() => setForm(null)} />;
   const editable = p.me.is_leader && (!p.locked_at || t.pending);
   const splittable = !splitProblem(p, p.me, t);
+  const keep = deleteProblem(p, t);
   return (
     <div className="stack-lg">
       <TaskFacts task={t} tasks={p.tasks} members={p.members} />
@@ -321,9 +366,10 @@ function TaskPanel({ id, ...ctx }: Ctx & { id: string }) {
         <div className="row">
           {!t.parent_id && <button type="button" className="btn" onClick={() => setForm("sub")}><Icon name="plus" />Add a subtask</button>}
           {editable && <button type="button" className="btn" onClick={() => setForm("edit")}>Edit</button>}
-          {t.status === "todo" && <button type="button" className="btn" onClick={() => setForm("delete")}>Delete</button>}
+          {!keep && <button type="button" className="btn" onClick={() => setForm("delete")}>Delete</button>}
         </div>
       )}
+      {p.me.is_leader && keep && t.status === "todo" && <p className="small muted">{keep}</p>}
       {form === "delete" && <DeleteTask {...ctx} task={t} close={() => setForm(null)} />}
     </div>
   );
@@ -348,13 +394,15 @@ function DeleteTask({ p, act, task: t, close }: Ctx & { task: Task; close: () =>
 function OfferForm({ p, act, task: t, close }: Ctx & { task: Task; close: () => void }) {
   const { run, busy, error } = useRun();
   const id = useId();
-  const canMove = p.me.is_leader || t.owner_id === p.me.id;
+  // Someone who only shares the task hands over their own part, and the due date stays.
+  const from = p.me.is_leader || t.owner_id === p.me.id ? t.owner_id : p.me.id;
+  const whole = from === t.owner_id;
   const room = t.partner_ids.length < maxPartners(p.members.length);
   // Once there's proof, only a full move is left.
   const only = t.status !== "todo";
-  const [kind, setKind] = useState<"move" | "join">(canMove ? "move" : "join");
-  const people = p.members.filter((m) => (kind === "join" ? !isOn(t, m.id) : m.id !== t.owner_id));
-  const late = isOverdue(t);
+  const [kind, setKind] = useState<"move" | "join">("move");
+  const people = p.members.filter((m) => (kind === "join" || !whole || t.partner_ids.length > 1 ? !isOn(t, m.id) : m.id !== t.owner_id));
+  const late = t.due_date < today();
   const soon = addDays(today(), 2);
   const send = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -366,12 +414,12 @@ function OfferForm({ p, act, task: t, close }: Ctx & { task: Task; close: () => 
       {only && <p className="note"><Icon name="alert" /><span>{t.status === "done" ? "This task is already confirmed. " : ""}Moving it starts the task again for the new owner. What was handed in stays on record.</span></p>}
       {!only && <fieldset className="levels">
         <legend className="label">What do you need?</legend>
-        <label className="level"><input type="radio" name="kind" value="move" disabled={!canMove} checked={kind === "move"} onChange={() => setKind("move")} /><span><b>Someone else does it</b><span className="small muted">They take over {t.partner_ids.length ? "the owner's part" : "the task"}, worth {hoursText(offerHours(t, "", "move"))}.</span></span></label>
+        <label className="level"><input type="radio" name="kind" value="move" checked={kind === "move"} onChange={() => setKind("move")} /><span><b>Someone else does it</b><span className="small muted">They take over {!whole ? "your part" : t.partner_ids.length ? "the owner's part" : "the task"}, worth {hoursText(offerHours(t, "", "move", from))}.</span></span></label>
         <label className="level"><input type="radio" name="kind" value="join" disabled={!room} checked={kind === "join"} onChange={() => setKind("join")} /><span><b>Do it together</b><span className="small muted">{room ? `Each person gets ${hoursText(offerHours(t, "", "join"))}.` : "Someone has to stay off this task to check it."}</span></span></label>
       </fieldset>}
       {only && <input type="hidden" name="kind" value="move" />}
       <div className="field"><label htmlFor={`${id}w`}>Who?</label><select className="input" id={`${id}w`} name="to" required defaultValue=""><option value="" disabled>Choose someone</option>{people.map((m) => <option key={m.id} value={m.id}>{m.name}{m.id === p.me.id ? " (you)" : ""}</option>)}</select></div>
-      {kind === "move" && <div className="field"><label htmlFor={`${id}d`}>Due</label><input className="input" id={`${id}d`} name="due_date" type="date" required min={late ? today() : undefined} max={p.deadline} defaultValue={late ? (soon < p.deadline ? soon : p.deadline) : t.due_date} /></div>}
+      {kind === "move" && whole && <div className="field"><label htmlFor={`${id}d`}>Due</label><input className="input" id={`${id}d`} name="due_date" type="date" required min={late ? today() : undefined} max={p.deadline} defaultValue={late ? (soon < p.deadline ? soon : p.deadline) : t.due_date} /></div>}
       {kind === "move" && <div className="field"><label htmlFor={`${id}r`}>Why is it moving?</label><input className="input" id={`${id}r`} name="reason" required maxLength={LIMITS.note} placeholder="Minh did this part instead" /></div>}
       <p className="small muted">{kind === "move" ? "Nothing changes until they say yes. Your professor can see the move and the reason." : "Nothing changes until they say yes."}</p>
       <ErrorNote message={error} />
@@ -458,6 +506,7 @@ function Progress(ctx: Ctx) {
         <div className="stack" style={{ gap: 6 }}><h2>Professor link</h2><p className="muted prose">Anyone with this link can see tasks, owners, proof, ratings and history. They can&apos;t change anything, and they never see your strengths answers.</p></div>
         <div className="row">{url && <CopyLink url={url} label="Copy professor link" />}<a className="btn" href={`/v/${p.view_token}`} target="_blank" rel="noopener"><Icon name="out" />Open it</a></div>
       </section>
+      <MyLink p={p} />
     </>
   );
 }
@@ -497,7 +546,7 @@ function TaskActions({ panel, ...ctx }: Ctx & { task: Task; panel?: boolean }) {
       <div className="stack">
         <ErrorNote message={error} />
         <div className="row">
-          <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => act({ action: "agree_task", task_id: t.id }))}><Icon name="check" />Agree</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => act({ action: "agree_task", task_id: t.id, seen: versionOf(t) }))}><Icon name="check" />Agree</button>
           <button type="button" className="btn" disabled={busy} onClick={() => run(() => act({ action: "decline_task", task_id: t.id }))}>Decline</button>
         </div>
       </div>
@@ -511,10 +560,10 @@ function TaskActions({ panel, ...ctx }: Ctx & { task: Task; panel?: boolean }) {
       {t.offer && (t.offer.to === p.me.id ? (
         <div className="stack" style={{ gap: 10 }}>
           {t.offer.reason && <p className="small muted">{nameOf(t.offer.by)}: {t.offer.reason}</p>}
-          <p>{nameOf(t.offer.by)} asks you to {t.offer.kind === "join" ? "share this task" : "take over this task"}. You get {hoursText(offerHours(t, p.me.id, t.offer.kind))}{t.offer.due_date && `, and it's due ${shortDate(t.offer.due_date)}`}.</p>
+          <p>{nameOf(t.offer.by)} asks you to {t.offer.kind === "join" ? "share this task" : `take over ${t.offer.from === t.owner_id ? "this task" : `${nameOf(t.offer.from)}'s part of this task`}`}. You get {hoursText(offerHours(t, p.me.id, t.offer.kind, t.offer.from))}{t.offer.due_date && `, and it's due ${shortDate(t.offer.due_date)}`}.</p>
           <ErrorNote message={error} />
           <div className="row">
-            <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => act({ action: "accept_offer", task_id: t.id }))}><Icon name="check" />Yes, I&apos;ll do it</button>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => act({ action: "accept_offer", task_id: t.id, seen: versionOf(t) }))}><Icon name="check" />Yes, I&apos;ll do it</button>
             <button type="button" className="btn" disabled={busy} onClick={() => run(() => act({ action: "refuse_offer", task_id: t.id }))}>No</button>
           </div>
         </div>
@@ -595,11 +644,13 @@ const LEVELS = ["", "The work is done, but the proof says little.", "The proof s
 function ConfirmForm({ act, task, needed, close }: { act: Act; task: Task; needed: number; close: () => void }) {
   const { run, busy, error } = useRun();
   const id = useId();
+  // What was on screen when they started. If the proof changes meanwhile, the server asks them to look again.
+  const [seen] = useState(() => versionOf(task));
   const strong = canBeStrong(task);
   const send = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    void run(() => act({ action: "confirm", task_id: task.id, quality: form.get("quality"), note: form.get("note") }));
+    void run(() => act({ action: "confirm", task_id: task.id, quality: form.get("quality"), note: form.get("note"), seen }));
   };
   const thin = flagsOf(task).find((f) => f.kind === "thin")?.text;
   if (thin) return (
@@ -629,11 +680,12 @@ function ConfirmForm({ act, task, needed, close }: { act: Act; task: Task; neede
 
 function FixForm({ act, task, close }: { act: Act; task: Task; close: () => void }) {
   const { run, busy, error } = useRun();
+  const [seen] = useState(() => versionOf(task));
   const id = useId();
   const send = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const note = new FormData(e.currentTarget).get("note");
-    void run(() => act({ action: "return", task_id: task.id, note }));
+    void run(() => act({ action: "return", task_id: task.id, note, seen }));
   };
   return (
     <form className="edit" onSubmit={send}>

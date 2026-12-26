@@ -1,7 +1,7 @@
 import type { AICheck, EventType, HistoryEvent, MemberView, Member, ProfessorTask, ProofFile, ProfessorView, Project, Quality, Status, Task } from "./types.ts";
 
 export const FAIR_SHARE = 0.2;
-export const LIMITS = { name: 60, project: 120, brief: 20000, profile: 2000, title: 140, text: 1000, proof: 2000, members: 12, tasks: 60, aiCalls: 30, profileCalls: 36, events: 500, document: 8000, note: 300, reviewCalls: 80, work: 20000, uploads: 60, file: 4_000_000 };
+export const LIMITS = { name: 60, project: 120, brief: 20000, profile: 2000, title: 140, text: 1000, proof: 2000, members: 12, tasks: 60, aiCalls: 30, profileCalls: 36, events: 500, document: 8000, note: 300, reviewCalls: 80, work: 20000, uploads: 60, file: 4_000_000, moves: 20, days: 730 };
 
 /** Shown instead of an AI reason when a person made the choice. */
 export const BY_LEADER = "Assigned by the leader.";
@@ -79,9 +79,16 @@ export function log(p: Project, type: EventType, m: Pick<Member, "id" | "name">,
     last.count = (last.count ?? 1) + 1;
     return;
   }
+  // Asking or replying over and over is one line too, so nobody can bury the history under it.
+  if ((type === "offered" || type === "replied") && last?.type === type && last.by === m.id && last.task_id === more.task_id) {
+    Object.assign(last, more, { at: now });
+    return;
+  }
   p.events.push({ at: now, type, by: m.id, by_name: m.name, ...more });
-  if (p.events.length > LIMITS.events) p.events.splice(0, p.events.length - LIMITS.events);
+  while (p.events.length > LIMITS.events) p.events.splice(Math.max(0, p.events.findIndex((e) => SMALL.has(e.type))), 1);
 }
+/** Dropped first when the history is full. Proof, checks and moves stay as long as possible. */
+const SMALL = new Set<EventType>(["edited", "offered", "refused", "replied"]);
 const about = (t: Task) => ({ task_id: t.id, title: t.title, owner_id: t.owner_id, ...(isTardy(t) && { late: true }) });
 
 /** The most hours this person ever had on a task, so passing work on doesn't make it look like they never agreed to it. */
@@ -111,6 +118,47 @@ export function contribution(members: { id: string; name: string }[], tasks: Pro
   });
 }
 
+/** What someone sees when they decide about a task. It's sent back with their answer, so nobody says yes to something that changed a moment earlier. */
+export const versionOf = (t: Task) => JSON.stringify([t.title, t.description, t.estimated_hours, t.start_date, t.due_date, t.submitted_at, t.offer]);
+
+export function requireSeen(t: Task, seen: unknown) {
+  if (typeof seen === "string" && seen !== versionOf(t)) throw new AppError(409, "This changed while you were looking at it. Close it and look again.");
+}
+
+/** Professors give extensions. After the lock the deadline can only move later, so nobody's agreed dates break. */
+export function setDeadline(p: Project, m: Member, deadline: unknown, now: string) {
+  requireLeader(m);
+  checkDeadline(deadline);
+  if (deadline === p.deadline) return;
+  if (p.locked_at && deadline < p.deadline) throw new AppError(409, "Everyone agreed to dates up to the current deadline, so it can only move later.");
+  const after = p.tasks.find((t) => t.due_date > deadline);
+  if (after) throw new AppError(409, `"${after.title}" is due on ${shortDate(after.due_date)}. Change that date first.`);
+  p.deadline = deadline;
+  if (!p.locked_at) planChanged(p);
+  log(p, "deadline", m, now, { title: deadline });
+}
+
+export function checkDeadline(d: unknown): asserts d is string {
+  if (!isDate(d)) throw new AppError(400, "Choose a deadline.");
+  if (d < today()) throw new AppError(400, "That deadline has already passed.");
+  if (daysBetween(today(), d) > LIMITS.days) throw new AppError(400, "Choose a deadline within the next two years.");
+}
+
+/** Why the leader can't delete this task, or null when they can. */
+export function deleteProblem(p: { locked_at: string | null; tasks: Task[] }, t: Task): string | null {
+  const gone = p.tasks.filter((x) => x.id === t.id || x.parent_id === t.id);
+  const say = (x: Task) => (x === t ? "This task" : `"${x.title}"`);
+  // Work someone handed in is their contribution. The leader can't make it disappear.
+  const handedIn = p.locked_at && gone.find((x) => x.status !== "todo");
+  if (handedIn) return `${say(handedIn)} already has proof, so it can't be deleted.`;
+  // Otherwise deleting a task would also delete the record of who gave it away, or of who didn't do it.
+  const moved = gone.find((x) => x.moves.length);
+  if (moved) return `${say(moved)} changed hands, so it stays on record.`;
+  const late = p.locked_at && gone.find((x) => isOverdue(x));
+  if (late) return `${say(late)} is overdue, so it stays on record. You can still move it to someone else.`;
+  return null;
+}
+
 /** Any change to the plan cancels every acceptance. */
 export function planChanged(p: Project) {
   p.plan_version += 1;
@@ -137,6 +185,9 @@ export function accept(p: Project, m: Member, seenVersion: number, now: string) 
   if (p.members.length < 2) throw new AppError(409, "A group needs at least two members.");
   if (seenVersion !== p.plan_version) throw new AppError(409, "The plan just changed. Check it again, then accept.");
   if (m.accepted_at) return;
+  // Otherwise work would be overdue from the moment everyone agreed to it.
+  const stale = p.tasks.find((t) => t.due_date < today(new Date(now)));
+  if (stale) throw new AppError(409, `"${stale.title}" was due on ${shortDate(stale.due_date)}. The leader has to choose a new date first.`);
   m.accepted_at = now;
   log(p, "accepted", m, now);
   if (p.members.every((x) => x.accepted_at)) {
@@ -173,6 +224,7 @@ export function answerTask(p: Project, m: Member, taskId: string, yes: boolean, 
   const t = findTask(p, taskId);
   if (t.owner_id !== m.id) throw new AppError(403, "Only the person it's meant for can answer.");
   if (!t.pending) throw new AppError(409, "This task is already agreed.");
+  if (yes && t.due_date < today(new Date(now))) throw new AppError(409, "The due date has already passed. Ask the leader for a new one before you agree.");
   log(p, yes ? "agreed" : "declined", m, now, about(t));
   if (yes) t.pending = false;
   else Object.assign(t, { owner_id: null, reason: "" });
@@ -217,25 +269,30 @@ export function offerTask(p: Project, m: Member, taskId: string, ask: { to: unkn
   if (t.offer) throw new AppError(409, "Someone was already asked. Cancel that first.");
   const to = p.members.find((x) => x.id === ask.to);
   if (!to) throw new AppError(400, "Choose a teammate.");
-  // Someone sharing a task can bring in others, but can't give away its owner's part.
-  if (kind === "move" && !m.is_leader && t.owner_id !== m.id) throw new AppError(403, "Only the owner or the leader can hand this over.");
-  if (kind === "join" ? isOn(t, to.id) : t.owner_id === to.id) throw new AppError(400, `${to.name} is already on this task.`);
+  // Someone sharing a task gives away their own part. The owner's part is up to the owner or the leader.
+  const from = kind === "move" && !m.is_leader && t.owner_id !== m.id ? m.id : t.owner_id!;
+  if (kind === "join" || from !== t.owner_id ? isOn(t, to.id) : t.owner_id === to.id) throw new AppError(400, `${to.name} is already on this task.`);
+  // One person fewer means more hours for everyone left, and only one of them was asked.
+  if (kind === "move" && isOn(t, to.id) && t.partner_ids.length > 1) throw new AppError(409, `${to.name} already shares this task, so the others would get more hours without being asked. Choose someone who isn't on it.`);
+  if (t.moves.length >= LIMITS.moves) throw new AppError(409, "This task has changed hands too many times. Agree on who does it first.");
   if (kind === "join" && t.partner_ids.length >= maxPartners(p.members.length)) throw new AppError(409, "Someone has to stay off this task so they can check it.");
   const reason = typeof ask.reason === "string" ? ask.reason.trim().slice(0, LIMITS.note) : "";
   if (kind === "move" && !reason) throw new AppError(400, "Say why it's moving. Your professor can see the reason.");
   let due_date: string | null = null;
-  if (ask.due_date && ask.due_date !== t.due_date) {
+  const whole = kind === "move" && from === t.owner_id;
+  if (whole && ask.due_date && ask.due_date !== t.due_date) {
     if (!isDate(ask.due_date) || ask.due_date < today() || ask.due_date > p.deadline) throw new AppError(400, "Choose a new due date between today and the project deadline.");
     due_date = ask.due_date;
   }
-  t.offer = { to: to.id, by: m.id, kind, due_date, reason };
+  if (whole && !due_date && t.due_date < today()) throw new AppError(400, "The due date has passed. Choose a new one, so they don't start out late.");
+  t.offer = { to: to.id, by: m.id, kind, from, due_date, reason };
   if (to.id === m.id) return answerOffer(p, m, taskId, true, now);
   log(p, "offered", m, now, { ...about(t), other: to.name, kind });
 }
 
 /** The hours someone gets by saying yes: an equal part of everyone who would then be on the task. */
-export function offerHours(t: Task, to: string, kind: "move" | "join") {
-  const others = (kind === "join" ? team(t) : t.partner_ids).filter((id) => id !== to);
+export function offerHours(t: Task, to: string, kind: "move" | "join", from = t.owner_id) {
+  const others = team(t).filter((id) => id !== to && (kind === "join" || id !== from));
   return t.estimated_hours / (others.length + 1);
 }
 
@@ -243,7 +300,9 @@ export function answerOffer(p: Project, m: Member, taskId: string, yes: boolean,
   const t = findTask(p, taskId);
   if (!t.offer) throw new AppError(409, "This request was cancelled.");
   if (t.offer.to !== m.id) throw new AppError(403, "Only the person who was asked can answer.");
-  const { kind, due_date, by, reason } = t.offer;
+  const { kind, due_date, by, reason, from: giver } = t.offer;
+  if (yes && today(new Date(now)) > p.deadline) throw new AppError(409, "The deadline has passed. Talk to your professor about who did what.");
+  if (yes && kind === "move" && giver === t.owner_id && (due_date ?? t.due_date) < today(new Date(now))) throw new AppError(409, "The due date in this request has passed. Ask for a new one.");
   t.offer = null;
   if (!yes) return log(p, "refused", m, now, { ...about(t), kind });
   const held = t.estimated_hours / team(t).length;
@@ -257,7 +316,12 @@ export function answerOffer(p: Project, m: Member, taskId: string, yes: boolean,
     t.partner_ids.push(m.id);
     return log(p, "shared", m, now, { ...about(t), other: from });
   }
-  t.moves.push(record(t.owner_id!));
+  t.moves.push(record(giver));
+  if (giver !== t.owner_id) {
+    // Only one part of a shared task changes hands. The rest of the team carries on.
+    t.partner_ids = t.partner_ids.map((id) => (id === giver ? m.id : id));
+    return log(p, "moved", m, now, { ...about(t), other: namer(p.members)(giver) });
+  }
   // The new owner starts fresh. Their own proof and their own dates count from here.
   Object.assign(t, { ...noProof(), first_proof_at: null, reply: null, review_note: null });
   t.partner_ids = t.partner_ids.filter((id) => id !== m.id);
@@ -312,7 +376,7 @@ export function replyToFlag(p: Project, m: Member, taskId: string, answer: unkno
   const text = typeof answer === "string" ? answer.trim() : "";
   if (!text) throw new AppError(400, "Write a short reply.");
   if (text.length > LIMITS.note) throw new AppError(400, `Keep your reply under ${LIMITS.note} characters.`);
-  t.reply = { text, at: now };
+  t.reply = { text, at: now, by: m.id };
   log(p, "replied", m, now, about(t));
 }
 
@@ -327,6 +391,8 @@ export function splitProblem(p: { locked_at: string | null; tasks: Task[] }, m: 
   if (t.offer) return "Someone was asked to take this task. Wait for their answer.";
   if (t.pending) return "Agree to this task before you split it.";
   if (t.status !== "todo") return "This task already has proof.";
+  // New steps would start clean, and hide that it was handed in before.
+  if (t.first_proof_at) return "This task was already handed in once, so it can't be split.";
   if (p.tasks.some((x) => x.parent_id === t.id)) return "This task already has subtasks.";
   if (t.estimated_hours < (t.parent_id ? 1 : 1.5)) return "This task is too small to split.";
   return null;
@@ -471,6 +537,7 @@ export function upgrade(p: Project): Project {
     t.checks ??= [];
     t.partner_ids ??= [];
     t.offer ??= null;
+    if (t.offer) t.offer.from ??= t.owner_id!;
     t.moves ??= [];
     t.proof_file ??= null;
     t.first_proof_at ??= t.submitted_at;

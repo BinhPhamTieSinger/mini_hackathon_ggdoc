@@ -21,7 +21,20 @@ export async function api<T>(url: string, opts: { token?: string | null; body?: 
 // The old name stays here: changing it would lock out everyone already in a project.
 const key = (id: string) => `chia-deu:${id}`;
 export const getToken = (id: string) => localStorage.getItem(key(id));
+/** Opening your own private link signs this browser in as you. The key sits after #, so it's never sent to a server or saved in its logs. */
+export function claimKey(id: string): "taken" | null {
+  const found = /^#me=([\w-]{20,60})$/.exec(location.hash)?.[1];
+  if (!found) return null;
+  // Out of the address bar first, so nobody copies it by accident.
+  history.replaceState(null, "", location.pathname);
+  const mine = getToken(id);
+  // Never replaces someone who is already signed in here. Otherwise a link from a teammate could lock you out.
+  if (mine && mine !== found) return "taken";
+  setToken(id, found);
+  return null;
+}
 export const setToken = (id: string, token: string) => localStorage.setItem(key(id), token);
+export const forgetToken = (id: string) => localStorage.removeItem(key(id));
 
 const parse = (d: string) => new Date(`${d}T00:00:00Z`);
 export const longDate = (d: string) => parse(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });

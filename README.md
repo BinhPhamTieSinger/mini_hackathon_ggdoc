@@ -127,12 +127,14 @@ This is counting, not judging. It can't tell whether 500 words are good ones, an
 - **Big task?** The leader or the owner can have AI split a task or subtask into 2 to 4 steps for the same person. The total hours stay the same, so the plan stays fair.
 - **Can't do your task?** Ask a teammate to take it over. When they say yes, the hours and the credit move to them, with a new due date if needed.
 - **Someone else did your task?** The leader can move it to them, even after proof was added. The reason, the old due date and what the first owner handed in stay visible to the professor.
-- **Too much for one person?** Several people can share a task. They split its hours evenly, and someone outside it has to do the check.
+- **Too much for one person?** Several people can share a task. They split its hours evenly, the map connects each of them to it, and someone outside it has to do the check. Someone who shares a task can hand over just their own part.
 - **Missed the due date?** You can still hand it in. The work counts in full, but it stays yellow and is marked as late.
-- **Task no longer needed?** The leader can delete any task or subtask that has no proof and never changed hands. The deletion stays in the history.
+- **Task no longer needed?** The leader can delete any task or subtask that has no proof, isn't overdue and never changed hands. The deletion stays in the history.
 - **More work turns up?** The leader adds tasks or subtasks at any time. After the lock, each one counts only when its owner agrees.
 - **Someone never answers?** Before the lock, the leader can remove them, and their tasks go back to the list.
 - **Not finished?** A teammate sends it back with a reason.
+- **Got an extension?** The leader can move the deadline later. Before the lock it can move either way, and everyone accepts the plan again.
+- **New phone or lost browser?** Each member has a private link that signs them in somewhere else. Its key is never sent as part of a web address, and it can't replace someone who is already signed in.
 
 ![The history tree, with a branch for each person](docs/images/history.jpg)
 
@@ -170,6 +172,7 @@ The live demo runs on the developer's own key, so there are limits: 30 planning 
 - Hours are estimates the group agreed on, not time anyone measured.
 - Friends can still agree to cheat, but their names are then on record.
 - In a shared document, Splitty can't tell who typed what.
+- If the leader disappears after the lock, nobody else can add tasks or move someone's work. Everyone can still hand in, check, and pass on their own tasks.
 - A flag means "open this one", not "this person did nothing".
 
 ## Run it yourself

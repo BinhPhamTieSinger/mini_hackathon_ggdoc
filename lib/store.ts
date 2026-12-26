@@ -89,11 +89,20 @@ export async function createProject(p: Project) {
 /** Reads, applies `change`, and saves. If someone else saved first, it starts over on their version. */
 export async function updateProject<T>(id: string, change: (p: Project) => T): Promise<{ project: Project; result: T }> {
   if (!ID.test(id)) throw new AppError(404, "This project doesn't exist. Check the link.");
-  for (let attempt = 0; attempt < 12; attempt++) {
+  let mark = "";
+  let result!: T;
+  for (let attempt = 0, failed = 0; attempt < 12; attempt++) {
     const r = await store().load(id);
     if (!r) throw new AppError(404, "This project doesn't exist. Check the link.");
-    const result = change(upgrade(r.project));
-    if (await store().save(r.project, r.etag)) return { project: r.project, result };
+    // The last save did go through, only its answer got lost. Doing it again would hand something in twice.
+    if (mark && r.project.save_mark === mark) return { project: upgrade(r.project), result };
+    result = change(upgrade(r.project));
+    mark = r.project.save_mark = crypto.randomUUID();
+    const saved = await store().save(r.project, r.etag).catch((e) => {
+      if (++failed > 2) throw e;
+      return false;
+    });
+    if (saved) return { project: r.project, result };
     await new Promise((ok) => setTimeout(ok, 30 + Math.random() * 60 * (attempt + 1)));
   }
   throw new AppError(503, "Lots of people are saving at once. Try again.");

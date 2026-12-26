@@ -9,12 +9,15 @@ const TYPES: Record<string, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
+/** Excel and Notepad on Windows don't always save as UTF-8, and Vietnamese text is where that shows. */
 const decode = (b: Uint8Array): string | null => {
+  const utf16 = b[0] === 0xff && b[1] === 0xfe ? "utf-16le" : b[0] === 0xfe && b[1] === 0xff ? "utf-16be" : null;
+  if (utf16) return new TextDecoder(utf16).decode(b);
+  if (b.includes(0)) return null; // a program or a picture, not text
   try {
-    const s = new TextDecoder("utf-8", { fatal: true }).decode(b);
-    return s.includes("\0") ? null : s;
+    return new TextDecoder("utf-8", { fatal: true }).decode(b);
   } catch {
-    return null;
+    return new TextDecoder("windows-1258").decode(b);
   }
 };
 
@@ -33,7 +36,9 @@ export function checkFile(name: string, bytes: Uint8Array) {
   if (!bytes.length) throw new AppError(400, "That file is empty.");
   if (bytes.length > LIMITS.file) throw new AppError(413, "That file is over 4 MB. Make it smaller, or put it in Google Drive and add the link.");
   // Names come from the student's computer, so drop folders and invisible characters.
-  const clean = (name.split(/[\\/]/).at(-1) ?? "").replace(/[\p{C}"]/gu, "").trim().slice(-120) || "file";
+  // Counted in whole characters: half an emoji would break the download later.
+  const whole = (name.split(/[\\/]/).at(-1) ?? "").replace(/[\p{C}"]/gu, "").trim();
+  const clean = [...whole].slice(-120).join("") || "file";
   const type = TYPES[clean.split(".").at(-1)!.toLowerCase()];
   if (!type) throw new AppError(400, "Choose a photo, PDF, Word, PowerPoint, Excel or text file.");
   if (!looksLike(type, bytes)) throw new AppError(400, "That file is damaged, or its name doesn't match what's inside.");

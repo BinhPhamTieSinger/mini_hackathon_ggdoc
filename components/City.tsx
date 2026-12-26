@@ -62,6 +62,7 @@ export function City({ members, tasks, pick, height: tallest = 460 }: { members:
       <svg width={width} height={height} role="group" aria-label="Tasks in 3D" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <path className="ground" d={grid.join("")} />
         <path className="edge trunk" d={line(see(-1.2, city.streets[0].y), see(-1.2, city.streets.at(-1)!.y)) + city.streets.map((s) => line(see(-1.2, s.y), see(Math.max(0.4, s.end), s.y))).join("")} />
+        {city.links.map((l) => <path key={l.key} className={`edge ${l.look} shared`} d={line(see(l.x, l.y0), see(l.x, l.y1))} />)}
         {towers.map((t) => {
           const { x, y, size: s, tall: z } = t;
           const [X, Y] = [x + s, y + s];

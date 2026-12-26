@@ -1,4 +1,4 @@
-import { isOverdue, isTardy } from "./rules.ts";
+import { isOn, isOverdue, isTardy } from "./rules.ts";
 import type { ProfessorTask } from "./types.ts";
 
 export type Kind = "done" | "late" | "submitted" | "todo" | "new";
@@ -24,9 +24,9 @@ export function ordered(tasks: ProfessorTask[]): Row[] {
 export type Person = { id: string; name: string };
 export const NOBODY: Person = { id: "", name: "No owner yet" };
 
-/** Everyone, plus a group for tasks nobody owns. */
-export function groups(members: Person[], tasks: ProfessorTask[]): { person: Person; rows: Row[] }[] {
-  const list = members.map((person) => ({ person, rows: ordered(tasks.filter((t) => t.owner_id === person.id)) }));
+/** Everyone, plus a group for tasks nobody owns. With `shared`, a task is listed under each person on it. */
+export function groups(members: Person[], tasks: ProfessorTask[], shared = false): { person: Person; rows: Row[] }[] {
+  const list = members.map((person) => ({ person, rows: ordered(tasks.filter((t) => (shared ? isOn(t, person.id) : t.owner_id === person.id))) }));
   const loose = tasks.filter((t) => !members.some((m) => m.id === t.owner_id));
   return loose.length ? [...list, { person: NOBODY, rows: ordered(loose) }] : list;
 }
@@ -40,12 +40,14 @@ const TASK = 56;
 
 /** Two-sided mind map when there's room, one indented tree when there isn't. */
 export function mapLayout(members: Person[], tasks: ProfessorTask[], width: number): { nodes: MapNode[]; edges: MapEdge[]; height: number } {
-  const all = groups(members, tasks);
+  const narrow = width < 900;
+  // With one column there's no room for lines between people, so a shared task appears under each of them instead.
+  const all = groups(members, tasks, narrow);
   const nodes: MapNode[] = [];
   const edges: MapEdge[] = [];
   const elbow = (x: number, y1: number, x2: number, y2: number) => `M${x} ${y1}V${y2 - 8}Q${x} ${y2} ${x + 8} ${y2}H${x2}`;
 
-  if (width < 900) {
+  if (narrow) {
     nodes.push({ key: "root", x: 0, y: 0, w: width, h: 48, side: 1 });
     let y = 64;
     for (const { person, rows } of all) {
@@ -56,8 +58,9 @@ export function mapLayout(members: Person[], tasks: ProfessorTask[], width: numb
       let parentBottom = 0;
       for (const row of rows) {
         const x = row.depth ? 68 : 44;
-        nodes.push({ key: row.task.id, row, x, y, w: width - x, h: TASK, side: 1 });
-        edges.push({ key: row.task.id, d: elbow(row.depth ? 56 : 32, row.depth ? parentBottom : top, x, y + TASK / 2), look: look(row.task) });
+        const key = `${person.id}-${row.task.id}`;
+        nodes.push({ key, row, x, y, w: width - x, h: TASK, side: 1 });
+        edges.push({ key, d: elbow(row.depth ? 56 : 32, row.depth ? parentBottom : top, x, y + TASK / 2), look: look(row.task) });
         if (!row.depth) parentBottom = y + TASK;
         y += PITCH - 2;
       }
@@ -83,6 +86,8 @@ export function mapLayout(members: Person[], tasks: ProfessorTask[], width: numb
   const midY = height / 2;
   nodes.push({ key: "root", x: midX - rootW / 2, y: midY - 42, w: rootW, h: 84, side: 1 });
 
+  const people = new Map<string, { side: number; y: number }>();
+  const spots = new Map<string, { side: number; x: number; y: number }>();
   sides.forEach((list, i) => {
     const side = i ? 1 : -1;
     const at = (offset: number, w: number) => (side > 0 ? midX + offset : midX - offset - w);
@@ -96,11 +101,13 @@ export function mapLayout(members: Person[], tasks: ProfessorTask[], width: numb
       const t0 = p0 + personW + gap;
       nodes.push({ key: `m-${g.person.id}`, person: g.person, x: at(p0, personW), y: cy - 20, w: personW, h: 40, side });
       edges.push({ key: `m-${g.person.id}`, d: curve(rootW / 2, midY, p0, cy), look: "trunk" });
+      people.set(g.person.id, { side, y: cy });
       let parentY = cy;
       g.rows.forEach((row, n) => {
         const ty = y + n * PITCH + PITCH / 2;
         const inset = row.depth ? 24 : 0;
         nodes.push({ key: row.task.id, row, x: at(t0 + inset, taskW - inset), y: ty - TASK / 2, w: taskW - inset, h: TASK, side });
+        spots.set(row.task.id, { side, x: edge(t0 + inset), y: ty });
         const stem = edge(t0 + 10);
         edges.push({
           key: row.task.id, look: look(row.task),
@@ -111,6 +118,32 @@ export function mapLayout(members: Person[], tasks: ProfessorTask[], width: numb
       y += h + 0.4 * PITCH;
     }
   });
+  // Everyone who shares a task gets a line to it. It goes around the boxes in between, so it's clear which task it belongs to.
+  const around = (y: number, boxes: number[], half: number) => {
+    const hit = boxes.find((b) => Math.abs(b - y) < half);
+    return hit === undefined ? y : hit + (y > hit ? half : -half);
+  };
+  const wave = (x1: number, y1: number, x2: number, y2: number) => `C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
+  for (const t of tasks) for (const id of t.partner_ids) {
+    const [from, to] = [people.get(id), spots.get(t.id)];
+    if (!from || !to) continue;
+    const near = from.side * (rootW / 2 + gap);
+    const far = from.side * (rootW / 2 + gap + personW);
+    let d: string;
+    if (from.side === to.side) d = `M${midX + far} ${from.y}${wave(midX + far, from.y, to.x, to.y + (from.y > to.y ? 12 : -12))}`;
+    else {
+      // Leans toward where it comes from when the task sits level with someone's box.
+      const pass = around(to.y + Math.sign(from.y - to.y), [...people.values()].filter((x) => x.side === to.side).map((x) => x.y), 32);
+      const [top, bottom] = [midY - 58, midY + 58];
+      const clear = Math.max(from.y, pass) < top || Math.min(from.y, pass) > bottom;
+      const mid = (from.y + pass) / 2 > midY ? bottom : top;
+      const corner = (from.side * rootW) / 2;
+      const cross = clear ? wave(midX + near, from.y, midX - near, pass)
+        : `${wave(midX + near, from.y, midX + corner, mid)}L${midX - corner} ${mid}${wave(midX - corner, mid, midX - near, pass)}`;
+      d = `M${midX + near} ${from.y}${cross}L${midX - far} ${pass}${wave(midX - far, pass, to.x, to.y + (pass > to.y ? 12 : -12))}`;
+    }
+    edges.unshift({ key: `${t.id}+${id}`, look: `${look(t)} shared`, d });
+  }
   return { nodes, edges, height };
 }
 
@@ -129,7 +162,15 @@ export function cityLayout(members: Person[], tasks: ProfessorTask[]) {
     });
     return { person, y: i * 2 + 0.5, end: x, towers };
   });
-  return { streets, long: Math.max(4, ...streets.map((s) => s.end)) + 0.4, wide: streets.length * 2 - 1 };
+  // A path along the ground from the street of everyone who shares a task to its tower.
+  const links = streets.flatMap((s) => s.towers).flatMap((tower) => tower.task.partner_ids.flatMap((id) => {
+    const mate = streets.find((s) => s.person.id === id);
+    if (!mate) return [];
+    const x = tower.x + tower.size / 2;
+    mate.end = Math.max(mate.end, x);
+    return [{ key: `${tower.task.id}+${id}`, look: look(tower.task), x, y0: mate.y, y1: tower.y + tower.size / 2 }];
+  }));
+  return { streets, links, long: Math.max(4, ...streets.map((s) => s.end)) + 0.4, wide: streets.length * 2 - 1 };
 }
 
 /** Turns ground coordinates into screen ones. `turn` is the angle the scene is rotated by. */

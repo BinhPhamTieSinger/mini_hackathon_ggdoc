@@ -5,7 +5,7 @@ import { checkFile, fileText } from "./files.ts";
 import {
   AppError, BY_LEADER, LIMITS, accept, answerOffer, answerTask, applyReview, canReplace, cancelOffer, carryMoves, clampHours, clampStart, countWords, filesOf, findTask, isDate, isOn, log, maxPartners, memberView,
   offerTask, planChanged, professorView,
-  removeMember, replyToFlag, requireLeader, requireUnlocked, reviewProblem, reviewProof, splitProblem, submitProof, today,
+  checkDeadline, deleteProblem, requireSeen, setDeadline, removeMember, replyToFlag, requireLeader, requireUnlocked, reviewProblem, reviewProof, splitProblem, submitProof, today,
 } from "./rules.ts";
 import { sampleProject } from "./sample.ts";
 import { createProject, dropFiles, loadFile, loadProject, saveFile, spendToday, updateProject } from "./store.ts";
@@ -19,10 +19,19 @@ const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 const same = (a: string, b: string) => timingSafeEqual(Buffer.from(hash(a)), Buffer.from(hash(b)));
 
 function text(v: unknown, label: string, max: number, required = true): string {
-  const s = typeof v === "string" ? v.trim() : "";
-  if (required && !s) throw new AppError(400, `${label} is required.`);
+  // Invisible characters and ones that flip the reading direction can make one name look like another.
+  const s = typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "").trim() : "";
+  if (required && !s.replace(/[\p{C}\s]/gu, "")) throw new AppError(400, `${label} is required.`);
   if (s.length > max) throw new AppError(400, `${label} is too long. The limit is ${max} characters.`);
   return s;
+}
+
+/** History says "Confirmed by AI", so no person can have that name. */
+function personName(v: unknown): string {
+  const name = text(v, "Your name", LIMITS.name).replace(/\s+/g, " ");
+  // Ai and Ái are real names, so only the capital letters are taken.
+  if (/^A\W*I\W*$/.test(name)) throw new AppError(400, 'Choose another name. "AI" is used for automatic checks.');
+  return name;
 }
 
 function newMember(name: string, is_leader: boolean, profile_text = ""): { member: Member; token: string } {
@@ -48,9 +57,8 @@ function splitToken(token: string): [string, string] {
 
 export async function create(body: Body) {
   const deadline = body.deadline;
-  if (!isDate(deadline)) throw new AppError(400, "Choose a deadline.");
-  if (deadline < today()) throw new AppError(400, "The deadline has already passed.");
-  const { member, token } = newMember(text(body.leader_name, "Your name", LIMITS.name), true);
+  checkDeadline(deadline);
+  const { member, token } = newMember(personName(body.leader_name), true);
   const p: Project = {
     id: newId(), name: text(body.name, "Project name", LIMITS.project), brief_text: text(body.brief_text, "The assignment brief", LIMITS.brief),
     deadline, created_at: new Date().toISOString(), locked_at: null, join_secret: secret(), view_secret: secret(),
@@ -77,7 +85,7 @@ export async function joinInfo(joinToken: string) {
 
 export async function join(joinToken: string, body: Body) {
   const [id, key] = splitToken(joinToken);
-  const { member, token } = newMember(text(body.name, "Your name", LIMITS.name), false, text(body.profile_text, "Your answers", LIMITS.profile));
+  const { member, token } = newMember(personName(body.name), false, text(body.profile_text, "Your answers", LIMITS.profile));
   await updateProject(id, (p) => {
     if (!same(p.join_secret, key)) throw new AppError(404, "This join link doesn't work. Ask your leader for a new one.");
     if (p.locked_at) throw new AppError(409, "This plan is already locked, so nobody else can join.");
@@ -205,6 +213,7 @@ async function workText(t: Task): Promise<string | null> {
  * the student has handed in their work and a teammate can still check it.
  */
 async function runReview(id: string, token: string | null, taskId: string) {
+  const started = Date.now();
   const before = await loadProject(id);
   whoIs(before, token);
   const seen = findTask(before, taskId);
@@ -219,7 +228,8 @@ async function runReview(id: string, token: string | null, taskId: string) {
         p.review_calls += 1;
       });
       await spendToday();
-      return await reviewWork(before, seen, work);
+      // The host stops everything at 30 seconds. Opening a slow file leaves AI less time, never too little to save the answer.
+      return await reviewWork(before, seen, work, Math.max(1000, Math.min(20_000, started + 25_000 - Date.now())));
     } catch (e) {
       console.error("AI check skipped:", e instanceof Error ? e.message.slice(0, 200) : e);
       return { result: "failed", note: "" };
@@ -227,8 +237,8 @@ async function runReview(id: string, token: string | null, taskId: string) {
   })();
   return updateProject(id, (p) => {
     const t = p.tasks.find((x) => x.id === taskId);
-    // Only counts if this is still the proof AI read.
-    if (t && t.submitted_at === seen.submitted_at) applyReview(p, t, check, new Date().toISOString());
+    // Only counts if this is still the proof AI read, and only the first answer does. Asking twice at once can't pick the nicer one.
+    if (t && t.submitted_at === seen.submitted_at && (!t.ai_check || t.ai_check.result === "failed")) applyReview(p, t, check, new Date().toISOString());
   });
 }
 
@@ -247,18 +257,18 @@ export async function submitFile(id: string, token: string | null, form: FormDat
   add(await loadProject(id), null);
   const work = await fileText(file.type, bytes);
   await saveFile(file.key, bytes);
-  try {
-    let old: string[] = [];
-    const { project } = await updateProject(id, (p) => {
-      old = [...filesOf(p).keys()];
-      add(p, work === null ? null : countWords(work));
-    });
-    await dropFiles(old.filter((k) => !filesOf(project).has(k)));
-    return memberView(project, whoIs(project, token));
-  } catch (e) {
-    await dropFiles([file.key]);
+  let old: string[] = [];
+  const { project } = await updateProject(id, (p) => {
+    old = [...filesOf(p).keys()];
+    add(p, work === null ? null : countWords(work));
+  }).catch(async (e) => {
+    // A save can go through even when its answer gets lost. Only delete the file when we're sure nothing points to it.
+    const used = await loadProject(id).then((p) => filesOf(p).has(file.key), () => true);
+    if (!used) await dropFiles([file.key]);
     throw e;
-  }
+  });
+  await dropFiles(old.filter((k) => !filesOf(project).has(k)));
+  return memberView(project, whoIs(project, token));
 }
 
 /** The key is a long random secret, like every other link here. It stops working once the project no longer uses the file. */
@@ -280,6 +290,7 @@ function saveTask(p: Project, me: Member, body: Body, now: string) {
   const owner = body.owner_id ? p.members.find((m) => m.id === body.owner_id) : null;
   if (body.owner_id && !owner) throw new AppError(400, "That person isn't in the group.");
   if (!isDate(body.due_date)) throw new AppError(400, "Choose a due date.");
+  if (body.due_date < today(new Date(p.created_at))) throw new AppError(400, "The due date is before the project started.");
   if (body.due_date > p.deadline) throw new AppError(400, "The due date is after the project deadline.");
   if (locked && !owner) throw new AppError(400, "Choose who this task is for.");
   if (locked && body.due_date < today()) throw new AppError(400, "That due date has already passed.");
@@ -315,13 +326,9 @@ function saveTask(p: Project, me: Member, body: Body, now: string) {
 
 function deleteTask(p: Project, me: Member, taskId: string, now: string) {
   const t = findTask(p, taskId);
+  const problem = deleteProblem(p, t);
+  if (problem) throw new AppError(409, problem);
   const gone = p.tasks.filter((x) => x.id === t.id || x.parent_id === t.id);
-  // Work someone handed in is their contribution. The leader can't make it disappear.
-  const kept = p.locked_at && gone.find((x) => x.status !== "todo");
-  if (kept) throw new AppError(409, `"${kept.title}" already has proof, so it can't be deleted.`);
-  // Otherwise deleting a task would also delete the record of who gave it away.
-  const moved = gone.find((x) => x.moves.length);
-  if (moved) throw new AppError(409, `"${moved.title}" changed hands, so it stays on record.`);
   p.tasks = p.tasks.filter((x) => !gone.includes(x));
   if (p.locked_at) return log(p, "deleted", me, now, { task_id: t.id, title: t.title, owner_id: t.owner_id, count: gone.length - 1 });
   planChanged(p);
@@ -354,7 +361,10 @@ export async function act(id: string, token: string | null, body: Body): Promise
     files = [...filesOf(p).keys()];
     const me = whoIs(p, token);
     const now = new Date().toISOString();
+    if (["agree_task", "accept_offer", "confirm", "return"].includes(String(action))) requireSeen(findTask(p, String(body.task_id)), body.seen);
     switch (action) {
+      case "set_deadline":
+        return setDeadline(p, me, body.deadline, now);
       case "save_profile":
         requireUnlocked(p);
         me.profile_text = text(body.profile_text, "Your answers", LIMITS.profile);

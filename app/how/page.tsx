@@ -17,7 +17,7 @@ const STEPS: Step[] = [
   { back: true, title: "Someone never answers?", text: "The leader can remove them. Their tasks go back to the list, so the group isn't stuck." },
   { back: true, title: "Something edited?", text: "Every acceptance resets, so nobody agrees to a plan they haven't seen." },
   { title: "Lock", text: "Once all have accepted, agreed tasks can't change.", who: "Automatic" },
-  { back: true, title: "More work turns up?", text: "The leader adds a task or subtask, which counts once its owner agrees. Tasks nobody has handed in can be deleted." },
+  { back: true, title: "More work turns up?", text: "The leader adds a task or subtask, which counts once its owner agrees. Open tasks can be deleted, but overdue ones stay on record." },
   { back: true, title: "Can't do your task?", text: "Ask a teammate to take it over or share it. When they say yes, the hours move with it, and the reason stays on record." },
   { title: "Add proof", text: "Finish a task, then add a file, a photo or a link. AI reads it and checks that it covers the task.", who: "Task owner" },
   { back: true, title: "Missed the due date?", text: "You can still hand it in. It counts, and it stays yellow so everyone can see it was late." },

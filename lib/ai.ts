@@ -202,14 +202,14 @@ export function readReview(raw: unknown): Pick<AICheck, "result" | "note"> {
   return { result: r?.verdict === "pass" ? "ok" : r?.verdict === "flag" ? "flag" : "unsure", note };
 }
 
-export async function reviewWork(p: Project, t: Task, work: string) {
+export async function reviewWork(p: Project, t: Task, work: string, time = 20_000) {
   const input = {
     task: { title: t.title, description: t.description, hours: t.estimated_hours },
     brief: p.brief_text.slice(0, 3000),
     student_note: t.proof_note ?? "",
     work: work.slice(0, LIMITS.work), work_was_cut_off: work.length > LIMITS.work,
   };
-  return readReview(await ask(REVIEW, input, REVIEW_SCHEMA, 20_000));
+  return readReview(await ask(REVIEW, input, REVIEW_SCHEMA, time));
 }
 
 export type Part = Omit<DraftTask, "skill" | "part_of">;

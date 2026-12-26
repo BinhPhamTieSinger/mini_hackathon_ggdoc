@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkAssignments, readJson, readParts, readProfileAnswer, readReview, readTasks, redact } from "../lib/ai.ts";
 import { docId } from "../lib/doc.ts";
-import { accept, answerOffer, answerTask, applyReview, balance, canReplace, cancelOffer, filesOf, flagsOf, isTardy, replyToFlag, offerTask, reviewProblem, sharesOf, clampDue, clampStart, contribution, isOverdue, isWebLink, memberView, planChanged, professorView, removeMember, reviewProof, splitHours, splitProblem, statusOf, submitProof, thinness, upgrade } from "../lib/rules.ts";
+import { accept, answerOffer, answerTask, applyReview, balance, canReplace, cancelOffer, checkDeadline, deleteProblem, log, offerHours, requireSeen, setDeadline, versionOf, filesOf, flagsOf, isTardy, replyToFlag, offerTask, reviewProblem, sharesOf, clampDue, clampStart, contribution, isOverdue, isWebLink, memberView, planChanged, professorView, removeMember, reviewProof, splitHours, splitProblem, statusOf, submitProof, thinness, upgrade } from "../lib/rules.ts";
 import { checkFile, fileText } from "../lib/files.ts";
+import { mapLayout, cityLayout, groups } from "../lib/layout.ts";
 import { sampleProject } from "../lib/sample.ts";
 
 const ids = { id: "sample-id", join: "j", view: "v", token_hash: "h" };
@@ -12,7 +13,7 @@ const open = () => {
   const p = sampleProject(ids);
   p.locked_at = null;
   for (const m of p.members) m.accepted_at = null;
-  for (const t of p.tasks) Object.assign(t, { status: "todo", pending: false, quality: null, proof_type: null, proof_value: null, proof_note: null, proof_words: null, checks: [], submitted_at: null, first_proof_at: null, moves: [], ai_check: null, reply: null, confirmed_by: null, confirmed_at: null });
+  for (const t of p.tasks) Object.assign(t, { due_date: p.deadline, offer: null, status: "todo", pending: false, quality: null, proof_type: null, proof_value: null, proof_note: null, proof_words: null, checks: [], submitted_at: null, first_proof_at: null, moves: [], ai_check: null, reply: null, confirmed_by: null, confirmed_at: null });
   return p;
 };
 /** A shared Google Doc with this many words. */
@@ -454,7 +455,8 @@ test("moving work someone only claimed keeps their proof on record and clears it
   const p = sampleProject(ids);
   const [minh, lan, huy] = p.members;
   const t = task(p, "Write the introduction");
-  offerTask(p, minh, t.id, { to: "lan", kind: "move", reason: "Lan rewrote it" }, NOW);
+  fails(() => offerTask(p, minh, t.id, { to: "lan", kind: "move", reason: "Lan rewrote it" }, NOW), 400); // its date has passed
+  offerTask(p, minh, t.id, { to: "lan", kind: "move", reason: "Lan rewrote it", due_date: p.deadline }, NOW);
   fails(() => answerOffer(p, huy, t.id, true, NOW), 403); // Huy's yes isn't needed, but Lan's is
   const agreed = contribution(p.members, p.tasks as never).find((r) => r.id === "huy")!.agreed;
   answerOffer(p, lan, t.id, true, NOW);
@@ -508,4 +510,115 @@ test("projects saved before these features still open", () => {
   assert.deepEqual([q.uploads, q.tasks[0].ai_check, q.tasks[0].first_proof_at === q.tasks[0].submitted_at, q.tasks[1].moves], [0, { at: NOW, result: "ok", note: "Fine." }, true, []]);
   assert.equal(q.review_calls, 0);
   assert.deepEqual([q.tasks[1].partner_ids, q.tasks[1].offer, q.tasks[1].ai_check], [[], null, null]);
+});
+
+test("everyone who shares a task is connected to it, in every view", () => {
+  const p = sampleProject(ids);
+  const t = task(p, "Fill in the slides");
+  const wide = mapLayout(p.members, p.tasks as never, 1100);
+  assert.equal(wide.edges.filter((e) => e.key === `${t.id}+minh`).length, 1);
+  assert.equal(wide.nodes.filter((n) => n.row?.task.id === t.id).length, 1); // one box, two lines
+  assert.ok(wide.edges.every((e) => !/NaN|undefined/.test(e.d)));
+  // Any two people can share, wherever they sit on the map.
+  for (const one of p.members) for (const two of p.members) if (one !== two) {
+    const all = p.tasks.map((x) => ({ ...x, owner_id: one.id, partner_ids: [two.id] }));
+    const lines = mapLayout(p.members, all as never, 1100).edges.filter((e) => e.look.endsWith("shared"));
+    assert.equal(lines.length, all.length);
+    assert.ok(lines.every((e) => !/NaN|undefined/.test(e.d)));
+  }
+  const phone = mapLayout(p.members, p.tasks as never, 360);
+  assert.equal(phone.nodes.filter((n) => n.row?.task.id === t.id).length, 2); // no room for lines, so it's listed under both
+  assert.equal(new Set(phone.nodes.map((n) => n.key)).size, phone.nodes.length);
+  assert.deepEqual(cityLayout(p.members, p.tasks as never).links.map((l) => l.key), [`${t.id}+minh`]);
+  assert.deepEqual(groups(p.members, p.tasks as never, true).filter((g) => g.rows.some((x) => x.task.id === t.id)).map((g) => g.person.id), ["minh", "lan"]);
+});
+
+test("nobody can say yes to something that changed while they looked", () => {
+  const p = sampleProject(ids);
+  const t = task(p, "Check all citations");
+  submitProof(p, p.members[3], t.id, { link: "https://example.com/a", note: "All 5" }, NOW);
+  const seen = versionOf(t);
+  requireSeen(t, seen);
+  requireSeen(t, undefined); // pages opened before this rule existed
+  submitProof(p, p.members[3], t.id, { link: "https://example.com/b", note: "All 5" }, "2026-12-26T09:00:00.000Z");
+  fails(() => requireSeen(t, seen), 409);
+});
+
+test("nobody starts out late: not at the lock, not on a new task, not on a handover", () => {
+  const p = open();
+  const [minh, , huy, trang] = p.members;
+  p.tasks[0].due_date = "2026-12-25";
+  fails(() => accept(p, minh, p.plan_version, NOW), 409);
+  p.locked_at = NOW;
+  const late = p.tasks.find((t) => t.owner_id === "huy")!;
+  late.due_date = "2020-01-01";
+  fails(() => offerTask(p, huy, late.id, { to: "trang", kind: "move", reason: "x" }, NOW), 400);
+  late.pending = true;
+  fails(() => answerTask(p, huy, late.id, true, NOW), 409);
+  late.pending = false;
+  offerTask(p, huy, late.id, { to: "trang", kind: "move", reason: "x", due_date: p.deadline }, NOW);
+  fails(() => answerOffer(p, trang, late.id, true, "2030-01-01T00:00:00.000Z"), 409); // answered after the deadline
+  answerOffer(p, trang, late.id, true, NOW);
+  assert.equal(late.owner_id, "trang");
+});
+
+test("someone sharing a task can hand over their own part, and nobody's hours grow unasked", () => {
+  const p = sampleProject(ids);
+  const [minh, lan, huy, trang] = p.members;
+  minh.is_leader = false;
+  const t = task(p, "Fill in the slides");
+  fails(() => offerTask(p, minh, t.id, { to: "lan", kind: "move", reason: "x" }, NOW), 400);
+  offerTask(p, minh, t.id, { to: "huy", kind: "move", reason: "Too busy" }, NOW);
+  assert.equal(offerHours(t, "huy", "move", t.offer!.from), 1);
+  answerOffer(p, huy, t.id, true, NOW);
+  assert.deepEqual([t.owner_id, t.partner_ids, t.moves[0].from, t.moves[0].held], ["lan", ["huy"], "minh", 1]);
+  t.partner_ids = ["huy", "trang"];
+  fails(() => offerTask(p, lan, t.id, { to: "huy", kind: "move", reason: "x" }, NOW), 409); // Trang's part would grow
+  assert.ok(trang);
+});
+
+test("an overdue task can't be deleted, and work that was handed in can't be split to look new", () => {
+  const p = sampleProject(ids);
+  assert.match(deleteProblem(p, task(p, "Pick one shop to recommend"))!, /overdue/);
+  assert.match(deleteProblem(p, task(p, "Write the results and recommendations"))!, /Pick one shop/); // it would take its subtask with it
+  assert.equal(deleteProblem(p, task(p, "Check all citations")), null);
+  const t = task(p, "Check all citations");
+  submitProof(p, p.members[3], t.id, work(), NOW);
+  reviewProof(p, p.members[0], t.id, { fix: "Two are missing" }, NOW);
+  assert.ok(splitProblem(p, p.members[3], t));
+});
+
+test("an extension moves the deadline later, never earlier once everyone agreed", () => {
+  const p = sampleProject(ids);
+  const [minh, lan] = p.members;
+  const later = `${Number(p.deadline.slice(0, 4)) + 1}${p.deadline.slice(4)}`;
+  fails(() => setDeadline(p, lan, later, NOW), 403);
+  fails(() => setDeadline(p, minh, p.tasks[18].due_date, NOW), 409);
+  fails(() => checkDeadline("9999-01-01"), 400); // would draw three million days
+  fails(() => checkDeadline("2020-01-01"), 400);
+  setDeadline(p, minh, later, NOW);
+  assert.deepEqual([p.deadline, p.events.at(-1)!.type, p.events.at(-1)!.title], [later, "deadline", later]);
+});
+
+test("the history can't be flooded to hide something", () => {
+  const p = sampleProject(ids);
+  const huy = p.members[2];
+  const before = p.events.length;
+  const [a, b] = ["Write the introduction", "Find 5 credible sources"].map((x) => task(p, x).id);
+  for (let i = 0; i < 50; i++) replyToFlag(p, huy, a, `Reply ${i}`, NOW);
+  assert.equal(p.events.length, before + 1);
+  for (let i = 0; i < 600; i++) replyToFlag(p, huy, i % 2 ? a : b, `Reply ${i}`, NOW);
+  assert.ok(p.events.length <= 500);
+  assert.equal(p.events.filter((e) => e.type !== "replied" && e.type !== "offered" && e.type !== "edited").length, sampleProject(ids).events.filter((e) => e.type !== "replied" && e.type !== "offered" && e.type !== "edited").length);
+  assert.ok(log);
+});
+
+test("Vietnamese spreadsheets and odd file names are accepted", async () => {
+  const old = new Uint8Array([0x47, 0x69, 0xe1, 0x3b, 0x31]); // "Giá;1" the way Excel on Windows saves it
+  assert.equal(checkFile("Giá.csv", old).type, "text/csv");
+  assert.equal(await fileText("text/csv", old), "Giá;1");
+  assert.equal(await fileText("text/plain", new Uint8Array(Buffer.from("\ufeffXin chào", "utf16le"))), "Xin chào");
+  const name = checkFile(`${"😀".repeat(130)}.txt`, new Uint8Array([65])).name;
+  assert.doesNotThrow(() => encodeURIComponent(name));
+  assert.doesNotThrow(() => encodeURIComponent(checkFile("a\ud83d.txt", new Uint8Array([65])).name));
 });

@@ -181,7 +181,7 @@ export function Proof({ task, nameOf }: { task: ProfessorTask; nameOf: (id: stri
       {task.proof_note && <p className="proof">{task.proof_note}</p>}
       <Flags flags={flags} />
       {ai && (AI_SAYS[ai.result] || ai.note) && <p className="small muted">{AI_SAYS[ai.result] || `AI noticed: ${ai.note}`}</p>}
-      {task.reply && <blockquote className="reply"><span className="small muted">{nameOf(task.owner_id)} replied, {stamp(task.reply.at)}</span>{task.reply.text}</blockquote>}
+      {task.reply && <blockquote className="reply"><span className="small muted">{nameOf(task.reply.by ?? task.owner_id)} replied, {stamp(task.reply.at)}</span>{task.reply.text}</blockquote>}
       {task.quality && <p className="row small" style={{ gap: 8 }}><Quality value={task.quality} />{QUALITY[task.quality]} proof</p>}
       {task.checks.map((c) => <p key={c.by} className="small">{nameOf(c.by)} checked: {c.note}</p>)}
       {task.submitted_at && (

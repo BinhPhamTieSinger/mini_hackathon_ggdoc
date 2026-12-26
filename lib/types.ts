@@ -46,7 +46,7 @@ export type Task = {
   /** Others who share this task. Everyone on it gets an equal part of its hours, and none of them can confirm it. */
   partner_ids: string[];
   /** Someone was asked to take this over, or to share it. Nothing changes until they say yes. */
-  offer: { to: string; by: string; kind: "move" | "join"; due_date: string | null; reason: string } | null;
+  offer: { to: string; by: string; kind: "move" | "join"; from: string; due_date: string | null; reason: string } | null;
   moves: Move[];
   /** Added after the plan was locked, and its owner hasn't agreed to it yet. */
   pending: boolean;
@@ -66,7 +66,7 @@ export type Task = {
   /** What AI said about this proof. Cleared when new proof arrives. */
   ai_check: AICheck | null;
   /** The owner's side of the story, shown next to the flags. */
-  reply: { text: string; at: string } | null;
+  reply: { text: string; at: string; by?: string } | null;
   /** Used for thin proof only, where each checker has to say what they looked at. */
   checks: { by: string; at: string; note: string }[];
   confirmed_by: string | null;
@@ -79,7 +79,7 @@ export type Task = {
 export type EventType =
   | "created" | "joined" | "removed" | "listed" | "divided" | "edited" | "accepted" | "locked"
   | "added" | "agreed" | "declined" | "proof" | "returned" | "confirmed" | "checked" | "split" | "deleted"
-  | "offered" | "refused" | "moved" | "shared" | "replaced" | "replied";
+  | "offered" | "refused" | "moved" | "shared" | "replaced" | "replied" | "deadline";
 
 /** One line of the project's history. Names are copied in, so they survive a member being removed. */
 export type HistoryEvent = {
@@ -102,6 +102,8 @@ export type HistoryEvent = {
 
 export type Project = {
   id: string;
+  /** New with every save, so a save whose answer got lost can be recognised. Never sent to a browser. */
+  save_mark?: string;
   name: string;
   brief_text: string;
   deadline: string;

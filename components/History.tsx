@@ -32,6 +32,7 @@ function say(e: HistoryEvent, nameOf: (id?: string | null) => string): [string, 
     case "moved": return [`${who} took over: ${task}`, `From ${e.other}`];
     case "shared": return [`${who} joined: ${task}`, `With ${e.other}`];
     case "proof": return [task, `Proof added ${e.late ? "late " : ""}by ${who}`];
+    case "deadline": return [`Deadline changed to ${shortDate(task)}`, who];
     case "replaced": return [task, `Proof replaced by ${who}`];
     case "replied": return [`${who} replied about: ${task}`, ""];
     case "returned": return [task, `Sent back by ${who}`];
