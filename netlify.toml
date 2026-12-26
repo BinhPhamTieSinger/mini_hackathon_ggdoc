@@ -1,3 +1,7 @@
 [build]
   command = "npm run build"
   publish = ".next"
+
+# Builds from GitHub skip this unless it's listed, and then every page returns 404.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
