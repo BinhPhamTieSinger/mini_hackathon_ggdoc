@@ -11,8 +11,18 @@ type Store = {
   save(p: Project, etag: string | null): Promise<boolean>;
 };
 
+/**
+ * Next.js clones every GET response. When a blob doesn't exist, the Blobs library cancels the body and waits,
+ * which never finishes on a clone. Handing it an empty body for errors keeps a mistyped link from hanging until the request times out.
+ */
+const quickFetch: typeof fetch = async (input, init) => {
+  const res = await fetch(input, init);
+  return res.ok || res.status === 304 ? res : new Response(null, { status: res.status, statusText: res.statusText, headers: res.headers });
+};
+const blobStore = () => getStore({ name: "projects", consistency: "strong", fetch: quickFetch });
+
 const blobs = (): Store => {
-  const store = getStore({ name: "projects", consistency: "strong" });
+  const store = blobStore();
   return {
     async load(id) {
       const r = await store.getWithMetadata(id, { type: "json" });
@@ -105,7 +115,7 @@ export async function spendToday(limit = Number(process.env.AI_DAILY_LIMIT) || 4
   // Long enough that it can never be opened as a project ID.
   const key = `ai-calls-on-day-${day}`;
   const count = async () => {
-    const usage = getStore({ name: "projects", consistency: "strong" });
+    const usage = blobStore();
     for (let attempt = 0; attempt < 6; attempt++) {
       const r = await usage.getWithMetadata(key, { type: "json" });
       const n = Number((r?.data as { n?: number } | undefined)?.n ?? 0);
