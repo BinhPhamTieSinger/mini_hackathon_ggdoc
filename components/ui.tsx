@@ -3,8 +3,8 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { hoursText, names, stamp } from "@/lib/client";
 import { type Kind, kindOf, look } from "@/lib/layout";
-import { isOverdue, isTardy, team, thinness } from "@/lib/rules";
-import type { ProfessorTask } from "@/lib/types";
+import { type Flag, flagsOf, isOverdue, isTardy, shortDate, team } from "@/lib/rules";
+import type { ProfessorTask, ProofFile, ProofType } from "@/lib/types";
 import { Icon } from "./icons";
 
 export function Header() {
@@ -91,7 +91,7 @@ export function Hours({ tasks, plan = false }: { tasks: ProfessorTask[]; plan?: 
 
 export const STATE: Record<Kind, string> = { todo: "Not done yet", submitted: "Waiting for a check", done: "Confirmed", late: "Overdue", new: "Not agreed yet" };
 
-export const stateText = (t: ProfessorTask) => `${STATE[kindOf(t)]}${isTardy(t) ? ", handed in late" : ""}`;
+export const stateText = (t: ProfessorTask) => `${STATE[kindOf(t)]}${t.status !== "todo" && isTardy(t) ? ", handed in late" : ""}`;
 
 /** Who shares a task, and what each of them gets for it. */
 export function SharedBy({ task: t, nameOf }: { task: ProfessorTask; nameOf: (id: string | null) => string }) {
@@ -149,31 +149,56 @@ export function Diff({ tasks }: { tasks: ProfessorTask[] }) {
   );
 }
 
-/** Plain counting, no AI. It says the proof is small for the task, not that the work is bad. */
-export function thinText(task: Parameters<typeof thinness>[0]): string | null {
-  const t = thinness(task);
-  if (!t) return null;
-  if (t.kind === "link") return "a link with no explanation";
-  return `${t.have} ${t.have === 1 ? "word" : "words"}${t.kind === "doc" ? " in the doc" : ""} for ${hoursText(task.estimated_hours)} of work`;
+/** Flags as small labels. Overdue is left out where the due date already says it. */
+export const Flags = ({ flags }: { flags: Flag[] }) => (flags.length ? <ul className="row" style={{ gap: 8 }}>{flags.map((f) => <li key={f.kind} className={`flag ${f.kind}`}>{f.text}</li>)}</ul> : null);
+
+const sizeText = (n: number) => (n < 1_000_000 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1_000_000).toFixed(1)} MB`);
+
+/** The work itself: a link, a photo you can see, a file you can open, or a written note. */
+function Work({ type, value, file }: { type: ProofType; value: string; file: ProofFile | null }) {
+  if (type === "text") return <div className="proof">{value}</div>;
+  if (type === "link" || !file) return <div className="proof"><a href={value} target="_blank" rel="noopener noreferrer nofollow">{value}</a></div>;
+  const url = `/api/files/${value}`;
+  return (
+    <a className="upload" href={url} target="_blank" rel="noopener">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {file.type.startsWith("image/") ? <img src={url} alt="" loading="lazy" /> : <Icon name="file" size={20} />}
+      <span>{file.name}<small className="muted">{sizeText(file.size)}</small></span>
+    </a>
+  );
 }
 
+const AI_SAYS = { ok: "Checked by AI. It covers the task.", unsure: "AI couldn't tell, so a teammate decides.", failed: "AI didn't check this one.", flag: "", unread: "" };
+
+/** Everything known about a piece of work: the proof, its flags, the owner's reply, who checked it and where it came from. */
 export function Proof({ task, nameOf }: { task: ProfessorTask; nameOf: (id: string | null) => string }) {
-  if (!task.proof_value || !task.submitted_at) return null;
-  const thin = thinText(task);
+  const flags = flagsOf(task).filter((f) => f.kind !== "overdue");
+  const ai = task.ai_check;
+  if (!task.proof_value && !flags.length && !task.reply && !task.moves.length) return null;
   return (
-    <div className="stack" style={{ gap: 2 }}>
-      <div className="proof">
-        {task.proof_type === "link" ? <a href={task.proof_value} target="_blank" rel="noopener noreferrer nofollow">{task.proof_value}</a> : task.proof_value}
-      </div>
+    <div className="stack" style={{ gap: 8 }}>
+      {task.proof_value && <Work type={task.proof_type!} value={task.proof_value} file={task.proof_file} />}
       {task.proof_note && <p className="proof">{task.proof_note}</p>}
-      {thin ? <p className="small"><b className="tag">Thin proof</b> {thin}</p> : task.proof_words !== null && <p className="small muted">The doc had {task.proof_words.toLocaleString("en-US")} words when it was added.</p>}
+      <Flags flags={flags} />
+      {ai && (AI_SAYS[ai.result] || ai.note) && <p className="small muted">{AI_SAYS[ai.result] || `AI noticed: ${ai.note}`}</p>}
+      {task.reply && <blockquote className="reply"><span className="small muted">{nameOf(task.owner_id)} replied, {stamp(task.reply.at)}</span>{task.reply.text}</blockquote>}
       {task.quality && <p className="row small" style={{ gap: 8 }}><Quality value={task.quality} />{QUALITY[task.quality]} proof</p>}
-      {task.ai_check && <p className="small"><b className="tag">{task.ai_check.verdict === "pass" ? "Checked by AI" : "AI wasn't sure"}</b> {task.ai_check.summary}</p>}
       {task.checks.map((c) => <p key={c.by} className="small">{nameOf(c.by)} checked: {c.note}</p>)}
-      <p className="small muted">
-        Proof added {stamp(task.submitted_at)}{isTardy(task) && <span className="amber">, after the due date</span>}.{" "}
-        {task.confirmed_at ? `Confirmed by ${nameOf(task.confirmed_by)}, ${stamp(task.confirmed_at)}.` : "Not confirmed yet."}
-      </p>
+      {task.submitted_at && (
+        <p className="small muted">
+          Proof added {stamp(task.submitted_at)}{task.proof_type !== "text" && task.proof_words !== null && `, with ${task.proof_words.toLocaleString("en-US")} words`}.{" "}
+          {task.confirmed_at ? `Confirmed by ${nameOf(task.confirmed_by)}, ${stamp(task.confirmed_at)}.` : "Not confirmed yet."}
+        </p>
+      )}
+      {task.moves.map((x, i) => (
+        <div key={i} className="moved">
+          <p className="small"><b>{x.kind === "move" ? `Moved from ${nameOf(x.from)} to ${nameOf(x.to)}` : `${nameOf(x.to)} joined ${nameOf(x.from)}`}</b> <span className="muted">Asked by {nameOf(x.by)}, {stamp(x.at)}. It was due {shortDate(x.old_due_date)}.</span></p>
+          {x.reason && <p className="small">Reason: {x.reason}</p>}
+          {x.kind === "move" && (x.old_proof
+            ? <div className="small stack" style={{ gap: 4 }}><span className="muted">What {nameOf(x.from)} had handed in, {stamp(x.old_proof.submitted_at)}{x.old_proof.confirmed ? ", already confirmed" : ""}:</span><Work type={x.old_proof.type} value={x.old_proof.value} file={x.old_proof.file} />{x.old_proof.note && <span className="proof">{x.old_proof.note}</span>}</div>
+            : <p className="small muted">{nameOf(x.from)} hadn&apos;t handed in anything.</p>)}
+        </div>
+      ))}
     </div>
   );
 }

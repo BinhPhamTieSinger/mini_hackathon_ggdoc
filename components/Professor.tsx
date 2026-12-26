@@ -29,10 +29,10 @@ export function Professor({ token }: { token: string }) {
           <section className="stack-lg">
             <div className="stack" style={{ gap: 6 }}>
               <h2>Who did what</h2>
-              <p className="muted prose">Hours are estimates agreed before the work started. A teammate or AI checks each task and rates its proof, never the person who did it.</p>
+              <p className="muted prose">Hours are estimates the group agreed on before the work started. Choose a flag to open the work behind it.</p>
             </div>
             <Views
-              name={p.name} members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline}
+              name={p.name} members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline} people
               tabs={["activity", "map", "timeline", "history", "list"]}
               list={<div>
                 {p.members.map((m) => {
@@ -47,7 +47,7 @@ export function Professor({ token }: { token: string }) {
                             <Mark task={t} />
                             <div className="task-main"><span className="task-title">{t.title}</span>{t.description && <span className="small muted">{t.description}</span>}<SharedBy task={t} nameOf={nameOf} /></div>
                             <div className="task-side"><span className={isOverdue(t) ? "minus" : undefined}>{isOverdue(t) ? "Overdue since" : "Due"} {shortDate(t.due_date)}</span><span>{totalHours([t])}</span></div>
-                            <div className="task-more">{t.proof_value ? <Proof task={t} nameOf={nameOf} /> : <span className="small muted">{stateText(t)}</span>}</div>
+                            <div className="task-more">{!t.proof_value && <span className="small muted">{stateText(t)}</span>}<Proof task={t} nameOf={nameOf} /></div>
                           </li>
                         ))}
                       </ul>

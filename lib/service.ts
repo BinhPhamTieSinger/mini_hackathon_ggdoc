@@ -1,13 +1,14 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { type Profile, assignTasks, listTasks, readProfile, reviewWork, splitTask } from "./ai.ts";
 import { docText, docWords } from "./doc.ts";
+import { checkFile, fileText } from "./files.ts";
 import {
-  AppError, BY_LEADER, LIMITS, accept, answerOffer, answerTask, applyReview, cancelOffer, clampHours, clampStart, findTask, isDate, isOn, log, maxPartners, memberView,
+  AppError, BY_LEADER, LIMITS, accept, answerOffer, answerTask, applyReview, canReplace, cancelOffer, carryMoves, clampHours, clampStart, countWords, filesOf, findTask, isDate, isOn, log, maxPartners, memberView,
   offerTask, planChanged, professorView,
-  removeMember, requireLeader, requireUnlocked, reviewProblem, reviewProof, splitProblem, submitProof, today,
+  removeMember, replyToFlag, requireLeader, requireUnlocked, reviewProblem, reviewProof, splitProblem, submitProof, today,
 } from "./rules.ts";
 import { sampleProject } from "./sample.ts";
-import { createProject, loadProject, spendToday, updateProject } from "./store.ts";
+import { createProject, dropFiles, loadFile, loadProject, saveFile, spendToday, updateProject } from "./store.ts";
 import type { Member, MemberView, Project, Task } from "./types.ts";
 
 type Body = Record<string, unknown>;
@@ -53,7 +54,7 @@ export async function create(body: Body) {
   const p: Project = {
     id: newId(), name: text(body.name, "Project name", LIMITS.project), brief_text: text(body.brief_text, "The assignment brief", LIMITS.brief),
     deadline, created_at: new Date().toISOString(), locked_at: null, join_secret: secret(), view_secret: secret(),
-    plan_version: 0, ai_calls: 0, profile_calls: 0, review_calls: 0, is_sample: false, members: [member], tasks: [], events: [],
+    plan_version: 0, ai_calls: 0, profile_calls: 0, review_calls: 0, uploads: 0, is_sample: false, members: [member], tasks: [], events: [],
   };
   log(p, "created", member, p.created_at);
   await createProject(p);
@@ -117,8 +118,8 @@ export async function view(id: string, token: string | null): Promise<MemberView
 }
 
 const blank = () => ({
-  parent_id: null, partner_ids: [], offer: null, pending: false, status: "todo" as const, proof_type: null, proof_value: null, proof_note: null, proof_words: null,
-  submitted_at: null, checks: [], ai_check: null, confirmed_by: null, confirmed_at: null, quality: null, review_note: null,
+  parent_id: null, partner_ids: [], offer: null, moves: [], pending: false, status: "todo" as const, proof_type: null, proof_value: null, proof_file: null, proof_note: null, proof_words: null,
+  submitted_at: null, first_proof_at: null, checks: [], ai_check: null, reply: null, confirmed_by: null, confirmed_at: null, quality: null, review_note: null,
 });
 
 /** Counts the call before making it, so a shared link can't be used to run up the AI bill. */
@@ -178,36 +179,94 @@ async function runSplit(id: string, token: string | null, taskId: string) {
     const subtasks = parts.map((x): Task => ({ ...blank(), ...x, id: newId(), parent_id: t.parent_id ?? t.id, skill: t.skill, owner_id: t.owner_id, partner_ids: [...t.partner_ids], reason: t.reason }));
     // Tasks go two levels deep, so the steps of a subtask take its place next to its siblings.
     p.tasks.splice(p.tasks.indexOf(t) + (t.parent_id ? 0 : 1), t.parent_id ? 1 : 0, ...subtasks);
-    if (!t.parent_id) t.estimated_hours = 0.5;
+    if (!t.parent_id) {
+      const before = { estimated_hours: t.estimated_hours };
+      t.estimated_hours = 0.5;
+      carryMoves(before, t);
+    } else {
+      subtasks[0].moves = t.moves;
+      carryMoves(t, subtasks[0]);
+    }
     if (!p.locked_at) planChanged(p);
     log(p, "split", whoIs(p, token), new Date().toISOString(), { task_id: t.id, title: t.title, owner_id: t.owner_id, count: subtasks.length });
   });
 }
 
-/** AI reads the work and either finishes the task, sends it back, or leaves it to a teammate. Once per proof. */
+/** The text of a proof, read again each time and never saved. */
+async function workText(t: Task): Promise<string | null> {
+  if (t.proof_type === "text") return t.proof_value;
+  if (t.proof_type === "link") return docText(t.proof_value);
+  const bytes = t.proof_file && (await loadFile(t.proof_value!));
+  return bytes ? fileText(t.proof_file!.type, bytes) : null;
+}
+
+/**
+ * AI compares the work with the task. It runs after the proof is safely saved, so whatever goes wrong here,
+ * the student has handed in their work and a teammate can still check it.
+ */
 async function runReview(id: string, token: string | null, taskId: string) {
-  const check = (p: Project) => {
-    whoIs(p, token);
-    const t = findTask(p, taskId);
-    const problem = reviewProblem(t);
-    if (problem) throw new AppError(409, problem);
-    return t;
-  };
-  const seen = check(await loadProject(id));
-  const work = seen.proof_type === "text" ? seen.proof_value : await docText(seen.proof_value);
-  if (!work?.trim()) throw new AppError(409, "AI couldn't open the doc. Set it to \"Anyone with the link can view\", or ask a teammate to check.");
-  const { project: before } = await updateProject(id, (p) => {
-    check(p);
-    if (p.review_calls >= LIMITS.reviewCalls) throw new AppError(429, "This project has used all its AI checks. A teammate can still check the work.");
-    p.review_calls += 1;
-  });
-  await spendToday();
-  const review = await reviewWork(before, findTask(before, taskId), work);
+  const before = await loadProject(id);
+  whoIs(before, token);
+  const seen = findTask(before, taskId);
+  const problem = reviewProblem(seen);
+  if (problem) throw new AppError(409, problem);
+  const check = await (async (): Promise<Parameters<typeof applyReview>[2]> => {
+    try {
+      const work = await workText(seen);
+      if (!work?.trim()) return { result: "unread", note: "" };
+      await updateProject(id, (p) => {
+        if (p.review_calls >= LIMITS.reviewCalls) throw new AppError(429, "This project has used all its AI checks.");
+        p.review_calls += 1;
+      });
+      await spendToday();
+      return await reviewWork(before, seen, work);
+    } catch (e) {
+      console.error("AI check skipped:", e instanceof Error ? e.message.slice(0, 200) : e);
+      return { result: "failed", note: "" };
+    }
+  })();
   return updateProject(id, (p) => {
-    const t = check(p);
-    if (t.submitted_at !== seen.submitted_at) throw new AppError(409, "The proof changed while AI was reading. Try again.");
-    applyReview(p, t, review, new Date().toISOString());
+    const t = p.tasks.find((x) => x.id === taskId);
+    // Only counts if this is still the proof AI read.
+    if (t && t.submitted_at === seen.submitted_at) applyReview(p, t, check, new Date().toISOString());
   });
+}
+
+/** One request saves the file and hands in the proof, so a file can't be left behind without a task. */
+export async function submitFile(id: string, token: string | null, form: FormData): Promise<MemberView> {
+  const [upload, note, taskId] = [form.get("file"), form.get("proof_note"), String(form.get("task_id"))];
+  if (!(upload instanceof File)) throw new AppError(400, "Choose a file.");
+  const bytes = new Uint8Array(await upload.arrayBuffer());
+  const file = { key: `${id}.${secret(18)}`, ...checkFile(upload.name, bytes) };
+  const add = (p: Project, words: number | null) => {
+    if (p.uploads >= LIMITS.uploads) throw new AppError(429, "This project has used all its uploads. Add a link instead.");
+    submitProof(p, whoIs(p, token), taskId, { note, file, words }, new Date().toISOString());
+    p.uploads += 1;
+  };
+  // A trial run on a copy, so someone who isn't allowed to never gets a file stored.
+  add(await loadProject(id), null);
+  const work = await fileText(file.type, bytes);
+  await saveFile(file.key, bytes);
+  try {
+    let old: string[] = [];
+    const { project } = await updateProject(id, (p) => {
+      old = [...filesOf(p).keys()];
+      add(p, work === null ? null : countWords(work));
+    });
+    await dropFiles(old.filter((k) => !filesOf(project).has(k)));
+    return memberView(project, whoIs(project, token));
+  } catch (e) {
+    await dropFiles([file.key]);
+    throw e;
+  }
+}
+
+/** The key is a long random secret, like every other link here. It stops working once the project no longer uses the file. */
+export async function openFile(key: string) {
+  const file = filesOf(await loadProject(key.split(".")[0])).get(key);
+  const bytes = file && (await loadFile(key));
+  if (!file || !bytes) throw new AppError(404, "This file isn't part of the project any more.");
+  return { ...file, bytes: bytes as Uint8Array<ArrayBuffer> };
 }
 
 /**
@@ -260,6 +319,9 @@ function deleteTask(p: Project, me: Member, taskId: string, now: string) {
   // Work someone handed in is their contribution. The leader can't make it disappear.
   const kept = p.locked_at && gone.find((x) => x.status !== "todo");
   if (kept) throw new AppError(409, `"${kept.title}" already has proof, so it can't be deleted.`);
+  // Otherwise deleting a task would also delete the record of who gave it away.
+  const moved = gone.find((x) => x.moves.length);
+  if (moved) throw new AppError(409, `"${moved.title}" changed hands, so it stays on record.`);
   p.tasks = p.tasks.filter((x) => !gone.includes(x));
   if (p.locked_at) return log(p, "deleted", me, now, { task_id: t.id, title: t.title, owner_id: t.owner_id, count: gone.length - 1 });
   planChanged(p);
@@ -285,9 +347,11 @@ export async function act(id: string, token: string | null, body: Body): Promise
     // Only the owner of an open task can make us open a link.
     const p = await loadProject(id);
     const [me, t] = [whoIs(p, token), findTask(p, String(body.task_id))];
-    if (isOn(t, me.id) && t.status === "todo") words = await docWords(body.proof_link);
+    if (isOn(t, me.id) && (t.status === "todo" || canReplace(t))) words = await docWords(body.proof_link);
   }
+  let files: string[] = [];
   const { project } = await updateProject(id, (p) => {
+    files = [...filesOf(p).keys()];
     const me = whoIs(p, token);
     const now = new Date().toISOString();
     switch (action) {
@@ -308,7 +372,7 @@ export async function act(id: string, token: string | null, body: Body): Promise
       case "decline_task":
         return answerTask(p, me, String(body.task_id), false, now);
       case "offer_task":
-        return offerTask(p, me, String(body.task_id), { to: body.to, kind: body.kind, due_date: body.due_date }, now);
+        return offerTask(p, me, String(body.task_id), { to: body.to, kind: body.kind, due_date: body.due_date, reason: body.reason }, now);
       case "accept_offer":
         return answerOffer(p, me, String(body.task_id), true, now);
       case "refuse_offer":
@@ -318,7 +382,9 @@ export async function act(id: string, token: string | null, body: Body): Promise
       case "accept":
         return accept(p, me, Number(body.plan_version), now);
       case "submit_proof":
-        return submitProof(p, me, String(body.task_id), body.proof_link, body.proof_note, now, words);
+        return submitProof(p, me, String(body.task_id), { link: body.proof_link, note: body.proof_note, words }, now);
+      case "reply_flag":
+        return replyToFlag(p, me, String(body.task_id), body.text, now);
       case "confirm":
         return reviewProof(p, me, String(body.task_id), { quality: body.quality, note: body.note }, now);
       case "return":
@@ -327,5 +393,6 @@ export async function act(id: string, token: string | null, body: Body): Promise
         throw new AppError(400, "Unknown action.");
     }
   });
+  await dropFiles(files.filter((k) => !filesOf(project).has(k)));
   return memberView(project, whoIs(project, token));
 }

@@ -1,6 +1,25 @@
 export type Status = "collecting" | "reviewing" | "locked";
 export type TaskStatus = "todo" | "submitted" | "done";
-export type ProofType = "text" | "link";
+/** Written notes alone were enough before files could be uploaded, so older projects still have "text". */
+export type ProofType = "text" | "link" | "file";
+export type ProofFile = { name: string; type: string; size: number };
+
+/** One change of hands. Kept for good, so the professor can see who first agreed to the work. */
+export type Move = {
+  kind: "move" | "join";
+  from: string;
+  to: string;
+  by: string;
+  at: string;
+  reason: string;
+  /** Hours the "from" person had on this task before the change. */
+  held: number;
+  old_due_date: string;
+  old_proof: { type: ProofType; value: string; note: string | null; file: ProofFile | null; submitted_at: string; confirmed: boolean } | null;
+};
+
+/** "ok" confirms the task. "unread" means there was nothing AI could open. */
+export type AICheck = { at: string; result: "ok" | "flag" | "unsure" | "unread" | "failed"; note: string };
 /** Chosen by the teammate who checks the work, never by AI. 1 basic, 2 clear, 3 strong. */
 export type Quality = 1 | 2 | 3;
 
@@ -27,20 +46,27 @@ export type Task = {
   /** Others who share this task. Everyone on it gets an equal part of its hours, and none of them can confirm it. */
   partner_ids: string[];
   /** Someone was asked to take this over, or to share it. Nothing changes until they say yes. */
-  offer: { to: string; by: string; kind: "move" | "join"; due_date: string | null } | null;
+  offer: { to: string; by: string; kind: "move" | "join"; due_date: string | null; reason: string } | null;
+  moves: Move[];
   /** Added after the plan was locked, and its owner hasn't agreed to it yet. */
   pending: boolean;
   reason: string;
   status: TaskStatus;
   proof_type: ProofType | null;
+  /** A link, a written note, or "projectId.fileId" for an uploaded file. */
   proof_value: string | null;
-  /** What the owner did, when the proof itself is a link. */
+  proof_file: ProofFile | null;
+  /** What the owner did, next to a link or file. */
   proof_note: string | null;
-  /** Words in the linked Google Doc when proof was added. Null when it isn't a doc we can open. */
+  /** Words in the Google Doc or file when proof was added. Null when we can't read it. */
   proof_words: number | null;
   submitted_at: string | null;
+  /** Decides whether work was late. Kept when proof is sent back or replaced, so a slow check never makes anyone late. */
+  first_proof_at: string | null;
   /** What AI said about this proof. Cleared when new proof arrives. */
-  ai_check: { at: string; verdict: "pass" | "unsure"; summary: string } | null;
+  ai_check: AICheck | null;
+  /** The owner's side of the story, shown next to the flags. */
+  reply: { text: string; at: string } | null;
   /** Used for thin proof only, where each checker has to say what they looked at. */
   checks: { by: string; at: string; note: string }[];
   confirmed_by: string | null;
@@ -53,7 +79,7 @@ export type Task = {
 export type EventType =
   | "created" | "joined" | "removed" | "listed" | "divided" | "edited" | "accepted" | "locked"
   | "added" | "agreed" | "declined" | "proof" | "returned" | "confirmed" | "checked" | "split" | "deleted"
-  | "offered" | "refused" | "moved" | "shared";
+  | "offered" | "refused" | "moved" | "shared" | "replaced" | "replied";
 
 /** One line of the project's history. Names are copied in, so they survive a member being removed. */
 export type HistoryEvent = {
@@ -88,6 +114,7 @@ export type Project = {
   ai_calls: number;
   profile_calls: number;
   review_calls: number;
+  uploads: number;
   is_sample: boolean;
   members: Member[];
   tasks: Task[];

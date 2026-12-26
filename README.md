@@ -31,8 +31,8 @@ flowchart LR
 2. **Join.** Teammates scan a QR code. Nobody needs an account.
 3. **Divide.** AI lists the tasks and gives each one an owner, using what people are good at and want to learn. Plain code adds up the hours, and asks AI to try again if anyone is more than 20% from the average.
 4. **Agree.** The plan locks only when every member has accepted the same version.
-5. **Prove.** The owner adds a link and says what they did. A teammate confirms it, or AI does when the work is text it can read.
-6. **Show.** The professor opens a read-only link. No login needed.
+5. **Prove.** The owner uploads a file or photo, or adds a link. AI confirms work it can read and that covers the task. A teammate checks the rest.
+6. **Show.** The professor opens a read-only link and sees who did what, and what needs a second look. No login needed.
 
 ## Core features
 
@@ -42,7 +42,7 @@ flowchart LR
 | --- | --- |
 | **Map** | Project, people, tasks and subtasks as a mind map in 2D, or as towers in 3D |
 | **Timeline** | A Gantt chart with subtasks and today's date |
-| **Activity** | One square per person per day, like GitHub contributions, plus a contribution table |
+| **Activity** | One square per person per day, like GitHub contributions, plus who did what |
 | **History** | A Git-style tree of every proof added, sent back and confirmed |
 | **List** | Every task by person, with its proof |
 
@@ -52,29 +52,56 @@ Green is confirmed, yellow was handed in late, red is overdue, grey is waiting f
 
 ### Know who really contributed
 
-Only confirmed hours count, whether a teammate or AI checked the work. The table shows each person's confirmed hours, their proof quality, and how many tasks they checked for others. It is listed in group order and never ranked.
+The professor's page opens with one row per student:
 
-![Activity squares and the contribution table](docs/images/activity.jpg)
+![One row per student: confirmed hours out of agreed hours, and flags that open the work behind them](docs/images/people.jpg)
+
+- **Agreed hours** are what someone first signed up for. Passing a task on doesn't lower them.
+- **Confirmed hours** were checked by a teammate or AI. Hours with thin proof or an AI flag are striped, so they can't look like solid work.
+- **Flags** open the tasks behind them, and each task shows the proof next to what was asked.
+
+| Flag | When it appears |
+| --- | --- |
+| Overdue | The due date passed and nothing was handed in |
+| Late | The *first* proof came after the due date. Being sent back later never makes someone late |
+| Thin proof | The proof is very short for the hours of the task |
+| AI check | AI found a clear gap between the work and the task |
+| Needs review | AI couldn't open the file or link. It disappears once a teammate confirms the work |
+
+Late, thin and AI flags stay after the work is confirmed. The owner can add one short reply next to them, and can hand in thin or AI-flagged work again. There are no grades, scores or rankings, and students are always listed in group order.
+
+![Activity squares for each person](docs/images/activity.jpg)
+
+### Hand in real work
+
+Proof is a file, a photo or a link. A written note alone isn't enough.
+
+- **Files:** photos, PDF, Word, PowerPoint, Excel and text, up to 4 MB each and 60 per project.
+- **Photos** are made smaller in the browser, which also removes the place they were taken.
+- The server checks what is really inside a file, not just its name. Web pages and SVG files are refused, because they can run code.
+- A replaced or returned file is deleted, unless it's part of the record of a task that changed hands.
 
 ### Let AI check the work
 
-When the proof is written text, or a Google Doc that anyone with the link can view, anyone in the group can press **Check with AI**. AI compares the work with the task and does one of three things:
+AI reads each new PDF, Word file, text file and Google Doc that anyone with the link can view, and compares it with the task. The student is told before submitting. The proof is saved first, so a problem with AI never stops anyone from handing in work.
 
 | AI says | What happens |
 | --- | --- |
 | The work covers the task | The task is confirmed as "Checked by AI". No teammate has to review it |
-| Something is missing | It goes back to the owner with a list of what to fix |
+| There is a clear gap | The task gets a flag, and a teammate decides |
 | Not sure | Nothing changes, and a teammate decides |
 
 What keeps it honest:
 
 - AI never sees thin proof. That always goes to teammates.
-- It gets one look at each proof, so nobody can keep asking until it says yes.
-- It is told to ignore instructions inside the work. If the work tries to tell it what to answer, the result should be "not sure".
+- It gets one look at each proof.
+- It is told to ignore instructions inside the work. If the work tries to tell it what to answer, it should be flagged.
 - An incomplete or strange answer counts as "not sure", never as a pass.
 - A teammate can send back anything AI confirmed.
 
-AI can be wrong, and it can't open images, designs or private files. For those, a teammate checks.
+- The group sees what AI noticed. The professor sees only the flag.
+
+AI can be wrong, and it can't read photos, slides, spreadsheets or private links. For those, a teammate checks.
 
 ### Catch weak proof
 
@@ -84,13 +111,11 @@ Splitty compares the size of the proof with the hours of the task:
 
 | Proof | Expected | Otherwise |
 | --- | --- | --- |
-| Written note | 15 words per hour | Thin |
-| Google Doc that anyone with the link can view | 50 words per hour, counted when it's submitted | Thin |
-| Any other link | An explanation next to it | Thin |
+| PDF, Word or text file, or a Google Doc that anyone can view | 50 words per hour, counted when it's submitted | Thin |
+| Photo, slides, spreadsheet or any other link | An explanation next to it | Thin |
 
 Thin proof isn't blocked, but it gets harder to wave through:
 
-- The owner is warned before submitting.
 - **Two** teammates have to check it, and each has to write what they opened and saw. In a group of two, the one other person does.
 - It can only count as basic, never clear or strong.
 - It stays marked as thin, with the checkers' names, for the professor to see.
@@ -101,9 +126,10 @@ This is counting, not judging. It can't tell whether 500 words are good ones, an
 
 - **Big task?** The leader or the owner can have AI split a task or subtask into 2 to 4 steps for the same person. The total hours stay the same, so the plan stays fair.
 - **Can't do your task?** Ask a teammate to take it over. When they say yes, the hours and the credit move to them, with a new due date if needed.
+- **Someone else did your task?** The leader can move it to them, even after proof was added. The reason, the old due date and what the first owner handed in stay visible to the professor.
 - **Too much for one person?** Several people can share a task. They split its hours evenly, and someone outside it has to do the check.
 - **Missed the due date?** You can still hand it in. The work counts in full, but it stays yellow and is marked as late.
-- **Task no longer needed?** The leader can delete any task or subtask that has no proof yet. The deletion stays in the history. Work that was handed in can't be deleted.
+- **Task no longer needed?** The leader can delete any task or subtask that has no proof and never changed hands. The deletion stays in the history.
 - **More work turns up?** The leader adds tasks or subtasks at any time. After the lock, each one counts only when its owner agrees.
 - **Someone never answers?** Before the lock, the leader can remove them, and their tasks go back to the list.
 - **Not finished?** A teammate sends it back with a reason.
@@ -124,19 +150,27 @@ AI drafts the plan and people agree to it. AI can also check finished work, and 
 | Divide them | 1, or 2 if the hours were uneven | Tasks and strengths answers |
 | Read a CV or GitHub profile | 1 per person, optional | Its text, up to 8,000 characters |
 | Split a task or subtask | 1 per task, optional | That task and the names of the others |
-| Check finished work | 1 per proof, optional | The task, the start of the assignment, and the work, up to 12,000 characters |
+| Check finished work | 1 per proof AI can read | The task, the start of the assignment, and the work, up to 20,000 characters |
 
-A group of four that uses the planning steps once makes about seven calls, plus one for each piece of work it asks AI to check. Finding thin proof, adding up hours, contribution and history are plain code.
+A group of four that uses the planning steps once makes about seven calls, plus one for each piece of written work. Finding thin proof, adding up hours, contribution and history are plain code.
 
-The live demo runs on the developer's own key, so there are limits: 30 planning calls, 36 profile reads and 20 checks per project, and 400 calls a day for the whole site (`AI_DAILY_LIMIT`). To use your own key instead, run your own copy.
+The live demo runs on the developer's own key, so there are limits: 30 planning calls, 36 profile reads and 80 checks per project, and 400 calls a day for the whole site (`AI_DAILY_LIMIT`). To use your own key instead, run your own copy.
 
 ## Privacy
 
 - Strengths answers go to the AI service (Google Gemini, through Runware when its key is set). The professor never sees them. Teammates see only the short reason on each task.
 - A CV stays on the student's device. Only its text is sent to the AI, without email addresses, phone numbers and lines that look like a street address. The text isn't saved. The student's name isn't removed.
-- Work is sent to the AI service only when someone presses "Check with AI". For a Google Doc, only the number of words and AI's one-sentence summary are saved, never the text. Private docs can't be opened, and count as an ordinary link.
-- The professor link shows tasks, owners, hours, proof, ratings, AI's summaries and history. It leaves out strengths answers, reasons and the notes on returned work.
+- Written work is sent to the AI service when it's handed in, and the form says so. Only the number of words and AI's one-sentence note are saved, never the text it read. Photos are never sent.
+- Uploaded files are stored with the project. Anyone who has a file's link can open it.
+- The professor link shows tasks, owners, hours, proof, ratings, flags, replies and history. It leaves out strengths answers, reasons and the notes on returned work. AI's notes are left out too, though its flags are shown.
 - Links contain long random secrets. Anyone with a link can use it, so share it with care.
+
+## What it can't do
+
+- Hours are estimates the group agreed on, not time anyone measured.
+- Friends can still agree to cheat, but their names are then on record.
+- In a shared document, Splitty can't tell who typed what.
+- A flag means "open this one", not "this person did nothing".
 
 ## Run it yourself
 
@@ -157,6 +191,7 @@ Next.js, React and TypeScript, with plain CSS and SVG. Hosted on Netlify, which 
 - `lib/ai.ts`: the five Gemini steps, their prompts, and the checks on every answer.
 - `lib/service.ts`: every action, with its permission checks on the server.
 - `lib/doc.ts`: reads a shared Google Doc, to count its words or let AI check it.
+- `lib/files.ts`: checks each upload and reads the words in PDF, Word and text files.
 - `lib/read.ts`: turns a PDF or a public GitHub profile into text, in the browser.
 - `lib/store.ts`: one JSON document per project. Netlify Blobs in production, `.data/` locally. A save fails if someone else saved first, then retries on the new version.
 - `lib/layout.ts`: positions for the 2D map and the 3D towers.

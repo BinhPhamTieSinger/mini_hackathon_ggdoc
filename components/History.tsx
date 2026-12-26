@@ -32,6 +32,8 @@ function say(e: HistoryEvent, nameOf: (id?: string | null) => string): [string, 
     case "moved": return [`${who} took over: ${task}`, `From ${e.other}`];
     case "shared": return [`${who} joined: ${task}`, `With ${e.other}`];
     case "proof": return [task, `Proof added ${e.late ? "late " : ""}by ${who}`];
+    case "replaced": return [task, `Proof replaced by ${who}`];
+    case "replied": return [`${who} replied about: ${task}`, ""];
     case "returned": return [task, `Sent back by ${who}`];
     case "checked": return [task, `First check by ${who}`];
     case "split": return [`Split into ${n} subtasks: ${task}`, who];
@@ -39,7 +41,7 @@ function say(e: HistoryEvent, nameOf: (id?: string | null) => string): [string, 
   }
 }
 
-/** Git-style tree. The left line is the group, and each person's work branches off and merges back once a teammate confirms it. */
+/** Git-style tree. The left line is the group, and each person's work branches off and merges back once it's confirmed. */
 export function History({ members, events }: { members: Person[]; events: HistoryEvent[] }) {
   const [all, setAll] = useState(false);
   const newest = [...events].reverse();
@@ -49,16 +51,17 @@ export function History({ members, events }: { members: Person[]; events: Histor
   const y = (i: number) => HEAD + i * ROW + ROW / 2;
   const end = HEAD + shown.length * ROW;
   const width = FIRST + (members.length - 1) * LANE + 16;
-  const onBranch = (e: HistoryEvent) => e.type === "proof" || e.type === "returned" || e.type === "checked";
+  const onBranch = (e: HistoryEvent) => e.type === "proof" || e.type === "replaced" || e.type === "returned" || e.type === "checked";
 
   const branches = shown.flatMap((e, i) => {
-    if (e.type !== "proof") return [];
+    if (e.type !== "proof" && e.type !== "replaced") return [];
     const x = lane(e.owner_id);
     // Newest is on top, so whatever answered this proof sits above it.
     let j = i - 1;
-    while (j >= 0 && !(shown[j].task_id === e.task_id && (shown[j].type === "confirmed" || shown[j].type === "returned"))) j--;
+    while (j >= 0 && !(shown[j].task_id === e.task_id && ["confirmed", "returned", "replaced", "moved"].includes(shown[j].type))) j--;
     const out = `M10 ${y(i) + ROW / 2}C10 ${y(i) + 14} ${x} ${y(i) + 18} ${x} ${y(i)}`;
     if (j < 0) return [<path key={i} className="wait" d={`${out}V${HEAD}`} />];
+    if (shown[j].type === "replaced" || shown[j].type === "moved") return [<path key={i} className="wait" d={`${out}V${y(j)}`} />];
     if (shown[j].type === "returned") return [<path key={i} className="back" d={`${out}V${y(j)}`} />];
     return [<path key={i} className={`ok${e.late ? " tardy" : ""}`} d={`${out}V${y(j) + ROW / 2}C${x} ${y(j) + 12} 10 ${y(j) + 18} 10 ${y(j)}`} />];
   });

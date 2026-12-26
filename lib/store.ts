@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getStore } from "@netlify/blobs";
 import { AppError, today, upgrade } from "./rules.ts";
@@ -19,7 +19,7 @@ const quickFetch: typeof fetch = async (input, init) => {
   const res = await fetch(input, init);
   return res.ok || res.status === 304 ? res : new Response(null, { status: res.status, statusText: res.statusText, headers: res.headers });
 };
-const blobStore = () => getStore({ name: "projects", consistency: "strong", fetch: quickFetch });
+const blobStore = (name = "projects") => getStore({ name, consistency: "strong", fetch: quickFetch });
 
 const blobs = (): Store => {
   const store = blobStore();
@@ -67,8 +67,10 @@ const files = (dir: string): Store => {
   };
 };
 
+const localDir = () => process.env.DATA_DIR ?? (process.env.NODE_ENV === "production" ? "" : ".data");
+
 const store = (): Store => {
-  const dir = process.env.DATA_DIR ?? (process.env.NODE_ENV === "production" ? "" : ".data");
+  const dir = localDir();
   return dir ? files(path.resolve(/* turbopackIgnore: true */ dir)) : blobs();
 };
 
@@ -104,7 +106,7 @@ export async function updateProject<T>(id: string, change: (p: Project) => T): P
 export async function spendToday(limit = Number(process.env.AI_DAILY_LIMIT) || 400) {
   const day = today();
   const full = () => new AppError(429, "The free AI calls for today are used up. Try again tomorrow, or do this step by hand.");
-  const dir = process.env.DATA_DIR ?? (process.env.NODE_ENV === "production" ? "" : ".data");
+  const dir = localDir();
   if (dir) {
     const g = globalThis as { __ai?: { day: string; n: number } };
     if (g.__ai?.day !== day) g.__ai = { day, n: 0 };
@@ -133,3 +135,27 @@ export async function spendToday(limit = Number(process.env.AI_DAILY_LIMIT) || 4
   if (result === "full") throw full();
   if (result !== "ok") console.error("Daily AI counter:", result);
 }
+
+/** Uploaded proof, kept apart from the project so opening a project stays quick. A key is "projectId.fileId". */
+export const FILE_KEY = /^[A-Za-z0-9_-]{8,24}\.[A-Za-z0-9_-]{20,40}$/;
+const uploads = () => {
+  const dir = localDir();
+  if (!dir) {
+    const s = blobStore("files");
+    return {
+      put: async (key: string, bytes: Uint8Array) => void (await s.set(key, new Blob([bytes as Uint8Array<ArrayBuffer>]))),
+      get: async (key: string) => { const b = await s.get(key, { type: "arrayBuffer" }); return b && new Uint8Array(b); },
+      drop: (key: string) => s.delete(key),
+    };
+  }
+  const folder = path.resolve(/* turbopackIgnore: true */ dir, "files");
+  return {
+    put: async (key: string, bytes: Uint8Array) => { await mkdir(folder, { recursive: true }); await writeFile(path.join(folder, key), bytes); },
+    get: (key: string) => readFile(path.join(folder, key)).then((b) => new Uint8Array(b), () => null),
+    drop: (key: string) => rm(path.join(folder, key), { force: true }),
+  };
+};
+export const saveFile = (key: string, bytes: Uint8Array) => uploads().put(key, bytes);
+export const loadFile = async (key: string) => (FILE_KEY.test(key) ? uploads().get(key) : null);
+/** Tidying up must never make a finished action look like it failed. */
+export const dropFiles = (keys: string[]) => Promise.all(keys.map((k) => uploads().drop(k).catch((e) => console.error("Couldn't delete a file:", e instanceof Error ? e.message : e))));

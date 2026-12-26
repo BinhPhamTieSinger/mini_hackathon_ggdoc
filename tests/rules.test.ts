@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkAssignments, readJson, readParts, readProfileAnswer, readReview, readTasks, redact } from "../lib/ai.ts";
 import { docId } from "../lib/doc.ts";
-import { accept, answerOffer, answerTask, applyReview, balance, cancelOffer, isTardy, offerTask, reviewProblem, sharesOf, clampDue, clampStart, contribution, isOverdue, isWebLink, memberView, planChanged, professorView, removeMember, reviewProof, splitHours, splitProblem, statusOf, submitProof, thinness, upgrade } from "../lib/rules.ts";
+import { accept, answerOffer, answerTask, applyReview, balance, canReplace, cancelOffer, filesOf, flagsOf, isTardy, replyToFlag, offerTask, reviewProblem, sharesOf, clampDue, clampStart, contribution, isOverdue, isWebLink, memberView, planChanged, professorView, removeMember, reviewProof, splitHours, splitProblem, statusOf, submitProof, thinness, upgrade } from "../lib/rules.ts";
+import { checkFile, fileText } from "../lib/files.ts";
 import { sampleProject } from "../lib/sample.ts";
 
 const ids = { id: "sample-id", join: "j", view: "v", token_hash: "h" };
@@ -11,9 +12,11 @@ const open = () => {
   const p = sampleProject(ids);
   p.locked_at = null;
   for (const m of p.members) m.accepted_at = null;
-  for (const t of p.tasks) Object.assign(t, { status: "todo", pending: false, quality: null, proof_type: null, proof_value: null, proof_note: null, proof_words: null, checks: [], submitted_at: null, confirmed_by: null, confirmed_at: null });
+  for (const t of p.tasks) Object.assign(t, { status: "todo", pending: false, quality: null, proof_type: null, proof_value: null, proof_note: null, proof_words: null, checks: [], submitted_at: null, first_proof_at: null, moves: [], ai_check: null, reply: null, confirmed_by: null, confirmed_at: null });
   return p;
 };
+/** A shared Google Doc with this many words. */
+const work = (words = 900) => ({ link: "https://docs.google.com/document/d/x", words });
 const fails = (run: () => unknown, status: number) => assert.throws(run, (e: { status?: number }) => e.status === status);
 
 test("the sample plan is fair and uses real owners", () => {
@@ -56,22 +59,22 @@ test("done needs proof from the owner and a check by someone else", () => {
   const owner = p.members.find((m) => m.id === t.owner_id)!;
   const other = p.members.find((m) => m.id !== t.owner_id)!;
   const good = { quality: 2 };
-  fails(() => submitProof(p, owner, t.id, "", "x", NOW), 409);
+  fails(() => submitProof(p, owner, t.id, work(), NOW), 409);
   p.locked_at = NOW;
-  fails(() => submitProof(p, other, t.id, "", "x", NOW), 403);
-  fails(() => submitProof(p, owner, t.id, " ", "  ", NOW), 400);
-  fails(() => submitProof(p, owner, t.id, "javascript:alert(1)", "", NOW), 400);
+  fails(() => submitProof(p, other, t.id, work(), NOW), 403);
+  fails(() => submitProof(p, owner, t.id, { link: " ", note: "I wrote the whole thing" }, NOW), 400);
+  fails(() => submitProof(p, owner, t.id, { link: "javascript:alert(1)" }, NOW), 400);
   fails(() => reviewProof(p, other, t.id, good, NOW), 409);
-  submitProof(p, owner, t.id, "", "notes", NOW);
-  assert.equal(t.proof_type, "text");
+  submitProof(p, owner, t.id, work(5), NOW);
+  assert.equal(t.proof_type, "link");
   fails(() => reviewProof(p, owner, t.id, good, NOW), 403);
   fails(() => reviewProof(p, other, t.id, { fix: " " }, NOW), 400);
   reviewProof(p, other, t.id, { fix: "The table is missing" }, NOW);
   assert.deepEqual([t.status, t.proof_value, t.review_note], ["todo", null, "The table is missing"]);
-  submitProof(p, owner, t.id, "", "word ".repeat(40), NOW);
+  submitProof(p, owner, t.id, work(), NOW);
   assert.equal(t.review_note, null);
   for (const quality of [0, 4, "x", undefined]) fails(() => reviewProof(p, other, t.id, { quality }, NOW), 400);
-  fails(() => reviewProof(p, other, t.id, { quality: 3 }, NOW), 400); // strong needs a link too
+  fails(() => reviewProof(p, other, t.id, { quality: 3 }, NOW), 400); // strong needs an explanation too
   reviewProof(p, other, t.id, good, NOW);
   assert.deepEqual([t.status, t.confirmed_by, t.quality], ["done", other.id, 2]);
   assert.deepEqual(p.events.slice(-4).map((e) => e.type), ["proof", "returned", "proof", "confirmed"]);
@@ -81,7 +84,7 @@ test("strong proof is a link with an explanation", () => {
   const p = open();
   p.locked_at = NOW;
   const t = p.tasks[0];
-  submitProof(p, p.members.find((m) => m.id === t.owner_id)!, t.id, "https://example.com/a", "Topics and sources", NOW);
+  submitProof(p, p.members.find((m) => m.id === t.owner_id)!, t.id, { link: "https://example.com/a", note: "Topics and sources" }, NOW);
   reviewProof(p, p.members.find((m) => m.id !== t.owner_id)!, t.id, { quality: 3 }, NOW);
   assert.deepEqual([t.quality, t.proof_note], [3, "Topics and sources"]);
 });
@@ -113,7 +116,7 @@ test("a task added after the lock waits for its owner, who can say no", () => {
   fails(() => answerTask(p, owner, t.id, true, NOW), 409);
   t.pending = true;
   assert.equal(isOverdue({ ...t, due_date: "2020-01-01" }), false);
-  fails(() => submitProof(p, owner, t.id, "", "x", NOW), 409);
+  fails(() => submitProof(p, owner, t.id, work(), NOW), 409);
   fails(() => answerTask(p, other, t.id, true, NOW), 403);
   answerTask(p, owner, t.id, false, NOW);
   assert.deepEqual([t.owner_id, t.pending], [null, true]);
@@ -129,7 +132,7 @@ test("contribution counts only confirmed work and adds up to the whole", () => {
   assert.ok(Math.abs(c.reduce((a, x) => a + x.share, 0) - 1) < 1e-9);
   // The one thin proof was checked by two people, every other task by one.
   assert.equal(c.reduce((a, x) => a + x.checks, 0), p.tasks.filter((t) => t.status === "done").length + 1);
-  assert.deepEqual(c.map((x) => x.thin), [0, 0, 0, 1]);
+  assert.deepEqual(c.map((x) => x.flags.filter((f) => f.kind === "thin").length), [0, 0, 0, 1]);
   assert.ok(contribution(p.members, []).every((x) => x.share === 0 && x.quality === null));
 });
 
@@ -228,7 +231,7 @@ test("one friend can't wave thin proof through", () => {
   const p = sampleProject(ids);
   const t = p.tasks.find((x) => x.status === "todo" && x.owner_id === "huy" && x.estimated_hours === 3)!;
   const [minh, lan, huy, trang] = p.members;
-  submitProof(p, huy, t.id, "", TWO_SENTENCES, NOW);
+  submitProof(p, huy, t.id, work(14), NOW);
   fails(() => reviewProof(p, lan, t.id, { quality: 3 }, NOW), 400);
   fails(() => reviewProof(p, lan, t.id, { quality: 3, note: "ok" }, NOW), 400);
   fails(() => reviewProof(p, huy, t.id, { quality: 1, note: "I checked it myself" }, NOW), 403);
@@ -237,7 +240,7 @@ test("one friend can't wave thin proof through", () => {
   fails(() => reviewProof(p, lan, t.id, { quality: 3, note: "Read it once more" }, NOW), 409);
   reviewProof(p, trang, t.id, { fix: "Only one paragraph is there" }, NOW);
   assert.deepEqual([t.status, t.checks.length], ["todo", 0]);
-  submitProof(p, huy, t.id, "", TWO_SENTENCES, NOW);
+  submitProof(p, huy, t.id, work(14), NOW);
   reviewProof(p, lan, t.id, { quality: 3, note: "Read the results section" }, NOW);
   reviewProof(p, minh, t.id, { quality: 3, note: "Opened the report too" }, NOW);
   assert.deepEqual([t.status, t.quality, t.confirmed_by], ["done", 1, "minh"]);
@@ -248,7 +251,7 @@ test("a group of two needs only the other person for thin proof", () => {
   const p = sampleProject(ids);
   p.members = p.members.filter((m) => m.id === "huy" || m.id === "lan");
   const t = p.tasks.find((x) => x.status === "todo" && x.owner_id === "huy")!;
-  submitProof(p, p.members.find((m) => m.id === "huy")!, t.id, "", "Done", NOW);
+  submitProof(p, p.members.find((m) => m.id === "huy")!, t.id, work(1), NOW);
   reviewProof(p, p.members.find((m) => m.id === "lan")!, t.id, { quality: 2, note: "Looked at the slides" }, NOW);
   assert.deepEqual([t.status, t.quality], ["done", 1]);
 });
@@ -314,23 +317,24 @@ test("handing a task over moves its hours, but only when the other person says y
   const hours = () => balance(p.members, p.tasks).hours;
   const before = { huy: hours().get("huy")!, trang: hours().get("trang")! };
   fails(() => answerOffer(p, lan, t.id, true, NOW), 403);
-  fails(() => offerTask(p, huy, t.id, { to: "lan", kind: "move" }, NOW), 409); // one request at a time
+  fails(() => offerTask(p, huy, t.id, { to: "lan", kind: "move", reason: "x" }, NOW), 409); // one request at a time
   answerOffer(p, trang, t.id, false, NOW);
   assert.deepEqual([t.owner_id, t.offer], ["huy", null]);
   fails(() => offerTask(p, lan, t.id, { to: "lan", kind: "move" }, NOW), 403); // nobody can just take it
   fails(() => offerTask(p, huy, t.id, { to: "huy", kind: "move" }, NOW), 400);
   fails(() => offerTask(p, huy, t.id, { to: "nobody", kind: "move" }, NOW), 400);
-  fails(() => offerTask(p, huy, t.id, { to: "trang", kind: "move", due_date: "2001-01-01" }, NOW), 400);
-  offerTask(p, minh, t.id, { to: "trang", kind: "move", due_date: due }, NOW);
+  fails(() => offerTask(p, huy, t.id, { to: "trang", kind: "move", due_date: "2001-01-01", reason: "Exams" }, NOW), 400);
+  offerTask(p, minh, t.id, { to: "trang", kind: "move", due_date: due, reason: "Exams" }, NOW);
   cancelOffer(p, huy, t.id);
   fails(() => answerOffer(p, trang, t.id, true, NOW), 409);
-  offerTask(p, huy, t.id, { to: "trang", kind: "move", due_date: due }, NOW);
+  offerTask(p, huy, t.id, { to: "trang", kind: "move", due_date: due, reason: "Exams" }, NOW);
   assert.equal(hours().get("huy"), before.huy);
   answerOffer(p, trang, t.id, true, NOW);
   assert.deepEqual([t.owner_id, t.due_date], ["trang", due]);
   assert.deepEqual([hours().get("huy"), hours().get("trang")], [before.huy - 1, before.trang + 1]);
   assert.deepEqual(p.events.slice(-2).map((e) => [e.type, e.other]), [["offered", "Trang"], ["moved", "Huy"]]);
-  fails(() => offerTask(p, minh, task(p, "Write the introduction").id, { to: "lan", kind: "move" }, NOW), 409); // finished work never changes hands
+  fails(() => offerTask(p, lan, task(p, "Fill in the slides").id, { to: "huy", kind: "move" }, NOW), 400); // the professor sees why
+  fails(() => offerTask(p, huy, task(p, "Write the introduction").id, { to: "lan", kind: "move", reason: "x" }, NOW), 409); // only the leader can move handed-in work
 });
 
 test("a shared task splits its hours, and nobody on it can confirm it", () => {
@@ -338,14 +342,14 @@ test("a shared task splits its hours, and nobody on it can confirm it", () => {
   const [minh, lan, huy, trang] = p.members;
   const t = task(p, "Fill in the slides");
   assert.deepEqual([sharesOf([t], "lan")[0].estimated_hours, sharesOf([t], "minh")[0].estimated_hours, sharesOf([t], "huy").length], [1, 1, 0]);
-  fails(() => offerTask(p, minh, t.id, { to: "trang", kind: "move" }, NOW) ?? offerTask(p, minh, t.id, { to: "huy", kind: "join" }, NOW), 409);
+  fails(() => offerTask(p, minh, t.id, { to: "trang", kind: "move", reason: "x" }, NOW) ?? offerTask(p, minh, t.id, { to: "huy", kind: "join" }, NOW), 409);
   t.offer = null;
   offerTask(p, lan, t.id, { to: "trang", kind: "join" }, NOW);
   answerOffer(p, trang, t.id, true, NOW);
   assert.deepEqual(t.partner_ids, ["minh", "trang"]);
   fails(() => offerTask(p, lan, t.id, { to: "huy", kind: "join" }, NOW), 409); // then nobody could check it
-  fails(() => submitProof(p, huy, t.id, "", "word ".repeat(40), NOW), 403);
-  submitProof(p, trang, t.id, "", "word ".repeat(40), NOW);
+  fails(() => submitProof(p, huy, t.id, work(), NOW), 403);
+  submitProof(p, trang, t.id, work(), NOW);
   for (const m of [lan, minh, trang]) fails(() => reviewProof(p, m, t.id, { quality: 2 }, NOW), 403);
   reviewProof(p, huy, t.id, { quality: 2 }, NOW);
   assert.equal(t.status, "done");
@@ -354,18 +358,26 @@ test("a shared task splits its hours, and nobody on it can confirm it", () => {
   assert.ok(Math.abs(total - done) < 1e-9);
 });
 
-test("late work still counts, and says it was late", () => {
+test("late work still counts, and is judged by the first proof", () => {
   const p = sampleProject(ids);
-  assert.equal(isTardy(task(p, "Write the method section")), true);
+  const [minh, , huy] = p.members;
+  assert.equal(isTardy(task(p, "Find 5 credible sources")), true);
   assert.equal(isTardy(task(p, "Write the introduction")), false);
-  assert.equal(contribution(p.members, p.tasks).find((r) => r.id === "huy")!.late, 1);
+  assert.deepEqual(flagsOf(task(p, "Find 5 credible sources") as never).map((f) => f.text), ["Handed in 2 days late"]);
   const t = task(p, "Pick one shop to recommend");
   assert.equal(isOverdue(t), true);
-  submitProof(p, p.members[2], t.id, "", "word ".repeat(40), new Date().toISOString());
+  submitProof(p, huy, t.id, work(), new Date().toISOString());
   assert.deepEqual([t.status, isOverdue(t), isTardy(t), p.events.at(-1)!.late], ["submitted", false, true, true]);
+  // On time, sent back, then handed in again weeks later: the owner isn't late because the check was slow.
+  const cite = task(p, "Check all citations");
+  submitProof(p, p.members[3], cite.id, work(), NOW);
+  cite.due_date = "2026-12-26";
+  reviewProof(p, minh, cite.id, { fix: "Two are missing" }, NOW);
+  submitProof(p, p.members[3], cite.id, work(), "2027-01-20T08:00:00.000Z");
+  assert.deepEqual([isTardy(cite), cite.first_proof_at], [false, NOW]);
   // Late is decided by the date on campus, not in London.
-  assert.equal(isTardy({ due_date: "2026-12-26", submitted_at: "2026-12-26T16:59:00.000Z" }), false);
-  assert.equal(isTardy({ due_date: "2026-12-26", submitted_at: "2026-12-26T17:00:00.000Z" }), true);
+  assert.equal(isTardy({ due_date: "2026-12-26", first_proof_at: "2026-12-26T16:59:00.000Z" }), false);
+  assert.equal(isTardy({ due_date: "2026-12-26", first_proof_at: "2026-12-26T17:00:00.000Z" }), true);
 });
 
 test("AI can only check work it can read, once, and never thin proof", () => {
@@ -374,7 +386,8 @@ test("AI can only check work it can read, once, and never thin proof", () => {
   assert.equal(reviewProblem(t), null);
   assert.ok(reviewProblem({ ...t, proof_value: "All done." }));
   assert.ok(reviewProblem({ ...t, status: "done" }));
-  assert.ok(reviewProblem({ ...t, ai_check: { at: NOW, verdict: "unsure", summary: "" } }));
+  assert.ok(reviewProblem({ ...t, ai_check: { at: NOW, result: "unsure", note: "" } }));
+  assert.equal(reviewProblem({ ...t, ai_check: { at: NOW, result: "failed", note: "" } }), null); // a failed try can be repeated
   assert.ok(reviewProblem(task(p, "Make 3 charts from the results"))); // a link to charts
   const doc = { ...t, proof_type: "link" as const, proof_value: "https://docs.google.com/document/d/x", proof_note: "The text" };
   assert.ok(reviewProblem({ ...doc, proof_words: null }));
@@ -382,41 +395,117 @@ test("AI can only check work it can read, once, and never thin proof", () => {
 });
 
 test("AI's answer is only trusted when it is complete", () => {
-  const note = { proof_type: "text" as const, proof_note: null };
-  assert.equal(readReview({ verdict: "pass", quality: 3, summary: "Six slides.", fixes: [] }, note).quality, 2); // strong needs a link and a note
-  assert.equal(readReview({ verdict: "pass", quality: 3, summary: "Six slides.", fixes: [] }, { proof_type: "link", proof_note: "Text" }).quality, 3);
-  for (const bad of [null, "pass", {}, { verdict: "done" }, { verdict: "pass", quality: 9 }, { verdict: "pass", quality: 2, summary: "" }, { verdict: "pass", quality: "x", summary: "ok" }, { verdict: "fix", quality: 1, summary: "x", fixes: [] }])
-    assert.equal(readReview(bad, note).verdict, "unsure", JSON.stringify(bad));
+  assert.deepEqual(readReview({ verdict: "pass", note: " Six slides. " }), { result: "ok", note: "Six slides." });
+  assert.equal(readReview({ verdict: "flag", note: "Slide 6 is missing." }).result, "flag");
+  for (const bad of [null, "pass", {}, { verdict: "pass" }, { verdict: "done", note: "x" }, { verdict: "flag", note: "" }, { verdict: "pass", note: 3 }]) assert.equal(readReview(bad).result, "unsure", JSON.stringify(bad));
 });
 
-test("AI finishes a task, sends it back, or leaves it to a teammate, who can overrule it", () => {
+test("AI confirms or flags, never sends back, and a teammate can overrule it", () => {
   const p = sampleProject(ids);
-  const [minh, lan] = p.members;
+  const [minh, lan, huy] = p.members;
   const t = task(p, READABLE);
-  const review = { quality: 2 as const, summary: "Six slides, one message each.", fixes: [] };
-  applyReview(p, t, { ...review, verdict: "unsure" }, NOW);
-  assert.deepEqual([t.status, t.ai_check?.verdict], ["submitted", "unsure"]);
-  t.ai_check = null;
-  applyReview(p, t, { ...review, verdict: "pass" }, NOW);
-  assert.deepEqual([t.status, t.confirmed_by, t.quality, p.events.at(-1)!.by_name], ["done", "ai", 2, "AI"]);
-  assert.equal(contribution(p.members, p.tasks).reduce((n, r) => n + r.checks, 0), contribution(p.members, sampleProject(ids).tasks).reduce((n, r) => n + r.checks, 0)); // nobody gets credit for AI's check
+  for (const result of ["unsure", "failed", "flag"] as const) {
+    applyReview(p, t, { result, note: "Slide 6 is missing." }, NOW);
+    assert.deepEqual([t.status, t.ai_check?.result], ["submitted", result]);
+  }
+  assert.deepEqual(flagsOf(t as never).map((f) => f.kind), ["ai"]);
+  assert.ok(!JSON.stringify(professorView(p)).includes("Slide 6 is missing")); // the professor gets the flag, not AI's opinion
+  reviewProof(p, huy, t.id, { quality: 2 }, NOW);
+  assert.deepEqual([t.status, flagsOf(t as never).map((f) => f.kind)], ["done", ["ai"]]); // a friend's confirmation doesn't remove it
+  applyReview(p, t, { result: "ok", note: "x" }, NOW);
+  assert.equal(t.confirmed_by, "huy"); // AI answered after a teammate did
+  Object.assign(t, { status: "submitted", confirmed_by: null, quality: null });
+  applyReview(p, t, { result: "ok", note: "Six slides." }, NOW);
+  assert.deepEqual([t.status, t.confirmed_by, t.quality, p.events.at(-1)!.by_name], ["done", "ai", null, "AI"]);
   fails(() => reviewProof(p, lan, t.id, { fix: "x" }, NOW), 403);
-  fails(() => reviewProof(p, minh, t.id, { quality: 2 }, NOW), 409);
   reviewProof(p, minh, t.id, { fix: "Slide 4 is wrong" }, NOW);
-  assert.deepEqual([t.status, t.ai_check, t.confirmed_by, t.quality], ["todo", null, null, null]);
+  assert.deepEqual([t.status, t.ai_check, t.confirmed_by], ["todo", null, null]);
   fails(() => reviewProof(p, lan, task(p, "Write the introduction").id, { fix: "x" }, NOW), 409); // not another teammate, though
-  submitProof(p, lan, t.id, "", "word ".repeat(40), NOW);
-  applyReview(p, t, { ...review, verdict: "fix", fixes: ["Slide 6 is missing."] }, NOW);
-  assert.deepEqual([t.status, t.review_note], ["todo", "AI found: Slide 6 is missing."]);
-  const seen = JSON.stringify(professorView(p));
-  for (const hidden of ["Slide 6 is missing", "\"offer\""]) assert.ok(!seen.includes(hidden), hidden);
+});
+
+test("flagged work can be handed in again, and its hours wait for a new check", () => {
+  const p = sampleProject(ids);
+  const [, lan, huy] = p.members;
+  const t = task(p, "Write the introduction");
+  const mine = () => contribution(p.members, p.tasks as never).find((r) => r.id === "huy")!;
+  const before = mine();
+  assert.deepEqual([before.flagged, before.moved.map((x) => x.to), before.flags.map((f) => f.kind).sort()], [1.5, ["trang"], ["ai", "late", "overdue"]]);
+  assert.equal(canReplace(t as never), true);
+  fails(() => submitProof(p, lan, t.id, work(), NOW), 403);
+  submitProof(p, huy, t.id, work(), NOW);
+  assert.deepEqual([t.status, t.ai_check, p.events.at(-1)!.type, mine().hours], ["submitted", null, "replaced", before.hours - 1.5]);
+  const good = task(p, "Clean the responses");
+  fails(() => submitProof(p, p.members[0], good.id, work(), NOW), 409); // nothing is flagged, so it stays as it was checked
+});
+
+test("only someone on the task can reply to a flag, once per task, and the flag stays", () => {
+  const p = sampleProject(ids);
+  const [, lan, huy] = p.members;
+  const t = task(p, "Write the introduction");
+  fails(() => replyToFlag(p, lan, t.id, "x", NOW), 403);
+  fails(() => replyToFlag(p, huy, t.id, " ", NOW), 400);
+  fails(() => replyToFlag(p, huy, t.id, "x".repeat(301), NOW), 400);
+  fails(() => replyToFlag(p, p.members[0], task(p, "Clean the responses").id, "x", NOW), 409);
+  replyToFlag(p, huy, t.id, "I'll add it tonight.", NOW);
+  assert.deepEqual([t.reply?.text, flagsOf(t as never).length, p.events.at(-1)!.type], ["I'll add it tonight.", 1, "replied"]);
+});
+
+test("moving work someone only claimed keeps their proof on record and clears it for the new owner", () => {
+  const p = sampleProject(ids);
+  const [minh, lan, huy] = p.members;
+  const t = task(p, "Write the introduction");
+  offerTask(p, minh, t.id, { to: "lan", kind: "move", reason: "Lan rewrote it" }, NOW);
+  fails(() => answerOffer(p, huy, t.id, true, NOW), 403); // Huy's yes isn't needed, but Lan's is
+  const agreed = contribution(p.members, p.tasks as never).find((r) => r.id === "huy")!.agreed;
+  answerOffer(p, lan, t.id, true, NOW);
+  assert.deepEqual([t.owner_id, t.status, t.proof_value, t.first_proof_at, t.reply, t.ai_check], ["lan", "todo", null, null, null, null]);
+  assert.deepEqual([t.moves[0].from, t.moves[0].reason, t.moves[0].old_proof?.confirmed, t.moves[0].held], ["huy", "Lan rewrote it", true, 1.5]);
+  const after = contribution(p.members, p.tasks as never).find((r) => r.id === "huy")!;
+  assert.deepEqual([after.agreed, after.moved.length], [agreed, 2]); // he still agreed to those hours
+  fails(() => offerTask(p, minh, t.id, { to: "trang", kind: "move", reason: "x" }, "2030-01-01T00:00:00.000Z"), 409); // after the deadline
+  // Adding proof first cancels a request that's still open.
+  const shop = task(p, "Pick one shop to recommend");
+  submitProof(p, huy, shop.id, work(), NOW);
+  assert.equal(shop.offer, null);
+});
+
+test("a photo needs a teammate, and clears its label once one has looked", () => {
+  const p = sampleProject(ids);
+  const [minh, , , trang] = p.members;
+  const t = task(p, "Check all citations");
+  const file = { key: "sample-id.abc", name: "notes.jpg", type: "image/jpeg", size: 10 };
+  submitProof(p, trang, t.id, { file, note: "Page 1 to 3", words: null }, NOW);
+  assert.deepEqual([t.proof_type, t.proof_value, t.proof_file?.name, "key" in t.proof_file!], ["file", "sample-id.abc", "notes.jpg", false]);
+  assert.deepEqual(flagsOf(t as never).map((f) => f.kind), ["review"]);
+  assert.ok(reviewProblem(t));
+  assert.deepEqual([...filesOf(p).keys()], ["sample-id.abc"]);
+  reviewProof(p, minh, t.id, { quality: 3 }, NOW);
+  assert.deepEqual(flagsOf(t as never), []);
+  offerTask(p, minh, t.id, { to: "minh", kind: "move", reason: "x" }, NOW);
+  assert.deepEqual([t.proof_value, [...filesOf(p).keys()]], [null, ["sample-id.abc"]]); // the old photo stays on record
+});
+
+test("uploads are judged by what's inside, not by their name", async () => {
+  const b = (x: string) => new Uint8Array(Buffer.from(x, "latin1"));
+  assert.deepEqual(checkFile("C:\\Users\\an\\report.pdf", b("%PDF-1.7 x")), { name: "report.pdf", type: "application/pdf", size: 10 });
+  assert.equal(checkFile("a.JPG", b("\xff\xd8\xff\xe0")).type, "image/jpeg");
+  for (const [name, bytes] of [["a.pdf", "<html>"], ["a.png", "%PDF-"], ["a.html", "<b>"], ["a.svg", "<svg>"], ["a.docx", "hello"], ["a", "x"], ["a.txt", "a\0b"], ["a.exe", "MZ"]]) fails(() => checkFile(name, b(bytes)), 400);
+  fails(() => checkFile("a.txt", new Uint8Array(0)), 400);
+  fails(() => checkFile("a.txt", new Uint8Array(4_000_001)), 413);
+  assert.equal(await fileText("text/plain", new Uint8Array(Buffer.from("Xin chào các bạn"))), "Xin chào các bạn");
+  assert.equal(await fileText("image/png", b("x")), null);
+  assert.equal(await fileText("application/pdf", b("%PDF-broken")), null);
+  assert.equal(await fileText("application/vnd.openxmlformats-officedocument.wordprocessingml.document", b("PK\x03\x04broken")), null);
 });
 
 test("projects saved before these features still open", () => {
   const p = JSON.parse(JSON.stringify(sampleProject(ids)));
   delete p.review_calls;
-  for (const t of p.tasks) for (const k of ["partner_ids", "offer", "ai_check"]) delete t[k];
+  for (const t of p.tasks) for (const k of ["partner_ids", "offer", "ai_check", "moves", "proof_file", "first_proof_at", "reply"]) delete t[k];
+  p.tasks[0].ai_check = { at: NOW, verdict: "pass", summary: "Fine." };
+  delete p.uploads;
   const q = upgrade(p);
+  assert.deepEqual([q.uploads, q.tasks[0].ai_check, q.tasks[0].first_proof_at === q.tasks[0].submitted_at, q.tasks[1].moves], [0, { at: NOW, result: "ok", note: "Fine." }, true, []]);
   assert.equal(q.review_calls, 0);
-  assert.deepEqual([q.tasks[0].partner_ids, q.tasks[0].offer, q.tasks[0].ai_check], [[], null, null]);
+  assert.deepEqual([q.tasks[1].partner_ids, q.tasks[1].offer, q.tasks[1].ai_check], [[], null, null]);
 });

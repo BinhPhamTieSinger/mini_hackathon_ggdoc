@@ -1,29 +1,64 @@
+"use client";
+import { useState } from "react";
 import { hoursText } from "@/lib/client";
 import type { Person } from "@/lib/layout";
-import { contribution } from "@/lib/rules";
+import { type Flag, contribution, namer } from "@/lib/rules";
 import type { ProfessorTask } from "@/lib/types";
-import { Quality } from "./ui";
+import type { PickTask } from "./TaskMap";
+import { Mark, QUALITY, stateText } from "./ui";
 
-/** Confirmed hours, proof quality and help given, in group order. Deliberately not sorted by who did most. */
-export function Contribution({ members, tasks }: { members: Person[]; tasks: ProfessorTask[] }) {
+const KINDS: { kind: Flag["kind"]; say: (n: number) => string }[] = [
+  { kind: "overdue", say: (n) => `${n} overdue` },
+  { kind: "late", say: (n) => `${n} late` },
+  { kind: "thin", say: (n) => `${n} thin proof` },
+  { kind: "ai", say: (n) => `${n} AI check${n > 1 ? "s" : ""}` },
+  { kind: "review", say: (n) => `${n} need${n > 1 ? "" : "s"} review` },
+];
+
+/** What each person agreed to, what they finished and what needs a look, in group order. Deliberately not sorted, scored or ranked. */
+export function Contribution({ members, tasks, pick }: { members: Person[]; tasks: ProfessorTask[]; pick: PickTask }) {
+  const [open, setOpen] = useState<string | null>(null);
   const rows = contribution(members, tasks);
-  const most = Math.max(...rows.map((r) => r.hours), 1);
+  const most = Math.max(...rows.map((r) => r.agreed), 1);
+  const nameOf = namer(members);
   return (
     <div className="stack">
-      <h3>Contribution</h3>
-      <div className="contrib" role="table" aria-label="Contribution">
-        <div role="row" className="contrib-row contrib-head"><span role="columnheader">Member</span><span role="columnheader">Confirmed hours</span><span role="columnheader">Tasks</span><span role="columnheader">Proof quality</span><span role="columnheader">Checked for others</span></div>
-        {rows.map((r) => (
-          <div role="row" className="contrib-row" key={r.id}>
-            <span role="cell" className="contrib-name">{r.name}</span>
-            <span role="cell" className="contrib-bar"><i style={{ width: `${(r.hours / most) * 100}%` }} /><span>{hoursText(r.hours)} <span className="muted">{Math.round(r.share * 100)}%</span></span></span>
-            <span role="cell" data-label="Tasks">{r.done} of {r.total}{r.late > 0 && <span className="small amber" style={{ whiteSpace: "nowrap" }}> {r.late} late</span>}</span>
-            <span role="cell" data-label="Proof">{r.quality ? <span className="row" style={{ gap: 8 }}><Quality value={r.quality} />{r.thin > 0 && <span className="small">{r.thin} thin</span>}</span> : <span className="muted">None yet</span>}</span>
-            <span role="cell" data-label="Checked">{r.checks}</span>
-          </div>
-        ))}
-      </div>
-      <p className="small muted prose">Only confirmed work counts, by a teammate or by AI. The percentage is each person&apos;s part of all confirmed hours, and a shared task is split evenly. Thin means the proof is small for the size of the task, so two teammates had to check it.</p>
+      <ul className="people-rows">
+        {rows.map((r) => {
+          const chips = [
+            ...KINDS.map(({ kind, say }) => ({ key: kind as string, ids: r.flags.filter((f) => f.kind === kind).map((f) => f.id), say })),
+            ...[...new Set(r.moved.map((x) => x.to))].map((to) => ({ key: `to-${to}`, ids: r.moved.filter((x) => x.to === to).map((x) => x.id), say: (n: number) => `${n} task${n > 1 ? "s" : ""} moved to ${nameOf(to)}` })),
+          ].filter((c) => c.ids.length);
+          const shown = chips.find((c) => `${r.id} ${c.key}` === open);
+          const solid = r.hours - r.flagged;
+          return (
+            <li key={r.id}>
+              <h3>{r.name}</h3>
+              <div className="stack" style={{ gap: 10 }}>
+                <div className="effort" aria-hidden="true" style={{ width: `${(r.agreed / most) * 100}%` }}>
+                  <i style={{ width: `${r.agreed ? (solid / r.agreed) * 100 : 0}%` }} /><i className="doubt" style={{ width: `${r.agreed ? (r.flagged / r.agreed) * 100 : 0}%` }} />
+                </div>
+                <p className="effort-text"><span><b>{hoursText(r.hours)}</b> confirmed of {hoursText(r.agreed)} agreed</span>{r.flagged > 0 && <span>{hoursText(r.flagged)} flagged</span>}</p>
+                {chips.length > 0 && (
+                  <div className="row" style={{ gap: 8 }}>
+                    {chips.map((c) => <button key={c.key} type="button" className={`flag ${c.key}`} aria-expanded={c === shown} onClick={() => setOpen(c === shown ? null : `${r.id} ${c.key}`)}>{c.say(c.ids.length)}</button>)}
+                  </div>
+                )}
+                {shown && (
+                  <ul className="flagged">
+                    {shown.ids.map((id) => tasks.find((t) => t.id === id)!).map((t) => (
+                      <li key={t.id}><button type="button" onClick={() => pick(t.id)}><Mark task={t} /><span>{t.title}<small className="muted">{stateText(t)}</small></span></button></li>
+                    ))}
+                  </ul>
+                )}
+                <p className="small muted">{Math.round(r.share * 100)}% of the group&apos;s confirmed hours. {r.quality ? `Proof mostly ${QUALITY[Math.round(r.quality)].toLowerCase()}. ` : ""}Checked {r.checks} for others.</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="legend" aria-hidden="true" style={{ marginTop: 0 }}><span><i className="effort-key" />confirmed</span><span><i className="effort-key doubt" />confirmed, but flagged</span><span><i className="effort-key rest" />agreed, not confirmed</span></div>
+      <p className="small muted prose">Agreed hours include tasks that later moved to someone else. Flags point at things worth opening. They aren&apos;t a grade, and AI can be wrong.</p>
     </div>
   );
 }

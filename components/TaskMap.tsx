@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
 import { hoursText, shortDate } from "@/lib/client";
 import { type Person, kindOf, look, mapLayout } from "@/lib/layout";
-import { isTardy, team, thinness } from "@/lib/rules";
+import { flagsOf, isTardy, team, thinness } from "@/lib/rules";
 import type { ProfessorTask } from "@/lib/types";
 import { Icon } from "./icons";
 import { Mark, Quality } from "./ui";
@@ -29,7 +29,7 @@ type Props = { name: string; members: Person[]; tasks: ProfessorTask[]; pick: Pi
 
 export function taskLine(t: ProfessorTask): string {
   const kind = kindOf(t);
-  const h = `${hoursText(t.estimated_hours)}${team(t).length > 1 ? `, shared by ${team(t).length}` : ""}${isTardy(t) ? ", late" : ""}`;
+  const h = `${hoursText(t.estimated_hours)}${team(t).length > 1 ? `, shared by ${team(t).length}` : ""}${t.status !== "todo" && isTardy(t) ? ", late" : ""}${flagsOf(t).some((f) => f.kind === "ai") ? ", AI check" : ""}`;
   if (kind === "new") return `${h}, ${t.owner_id ? "waiting for a yes" : "needs an owner"}`;
   if (kind === "late") return `${h}, overdue since ${shortDate(t.due_date)}`;
   const thin = !!thinness(t);
@@ -56,7 +56,7 @@ export function TaskMap({ name, members, tasks, pick }: Props) {
               <button type="button" className={`node task-node ${look(t)}`} onClick={() => pick(t.id)}>
                 <Mark task={t} />
                 <span className="node-text"><b>{t.title}</b><small>{taskLine(t)}</small></span>
-                {t.proof_value && <span className="node-proof"><Icon name={t.proof_type === "link" ? "link" : "file"} size={14} />{t.quality && <Quality value={t.quality} />}<span className="sr">{t.proof_type === "link" ? "Link proof" : "Written proof"}</span></span>}
+                {t.proof_value && <span className="node-proof"><Icon name={t.proof_type === "link" ? "link" : "file"} size={14} />{t.quality && <Quality value={t.quality} />}<span className="sr">{{ link: "Link proof", file: "File proof", text: "Written proof" }[t.proof_type!]}</span></span>}
               </button>
             </li>
           );

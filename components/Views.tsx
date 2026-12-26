@@ -18,12 +18,14 @@ export type Tab = keyof typeof TABS;
 type Props = {
   name: string; members: Person[]; tasks: ProfessorTask[]; events: HistoryEvent[]; created_at: string; deadline: string;
   tabs: Tab[]; list?: ReactNode; tools?: ReactNode;
+  /** Puts who did what above the tabs instead of inside Activity. */
+  people?: boolean;
   /** What opens when a task is picked. Defaults to a read-only card. */
   detail?: (id: string) => ReactNode;
 };
 
 /** One project, seen five ways. */
-export function Views({ name, members, tasks, events, created_at, deadline, tabs, list, tools, detail }: Props) {
+export function Views({ name, members, tasks, events, created_at, deadline, tabs, list, tools, people, detail }: Props) {
   const [tab, setTab] = useState<Tab>(tabs[0]);
   const [flat, setFlat] = useState(true);
   const [open, setOpen] = useState<string | null>(null);
@@ -37,7 +39,8 @@ export function Views({ name, members, tasks, events, created_at, deadline, tabs
   };
   return (
     <div className="stack-lg">
-      <div className="views-top">
+      {people && <Contribution members={members} tasks={tasks} pick={setOpen} />}
+      <div className="views-top" style={people ? { marginTop: 32 } : undefined}>
         <div className="tabs" role="tablist" aria-label="Views" onKeyDown={(e) => { if (e.key === "ArrowRight") move(1); if (e.key === "ArrowLeft") move(-1); }}>
           {tabs.map((t) => <button key={t} id={`${id}-${t}`} type="button" role="tab" aria-selected={t === tab} aria-controls={`${id}-panel`} tabIndex={t === tab ? 0 : -1} onClick={() => setTab(t)}>{TABS[t]}</button>)}
         </div>
@@ -55,7 +58,7 @@ export function Views({ name, members, tasks, events, created_at, deadline, tabs
         {tab === "map" && (flat ? <TaskMap name={name} members={members} tasks={tasks} pick={setOpen} /> : <City members={members} tasks={tasks} pick={setOpen} />)}
         {tab === "timeline" && <Timeline members={members} tasks={tasks} from={from} to={deadline} pick={setOpen} />}
         {(tab === "map" || tab === "timeline") && <Legend />}
-        {tab === "activity" && <><Graph members={members} tasks={tasks} from={from} to={deadline} fill /><Contribution members={members} tasks={tasks} /></>}
+        {tab === "activity" && <><Graph members={members} tasks={tasks} from={from} to={deadline} fill />{!people && <><h3>Who did what</h3><Contribution members={members} tasks={tasks} pick={setOpen} /></>}</>}
         {tab === "history" && <History members={members} events={events} />}
         {tab === "list" && list}
       </div>
@@ -111,7 +114,7 @@ function TaskCard(props: { task: ProfessorTask; tasks: ProfessorTask[]; members:
   return (
     <div className="stack-lg">
       <TaskFacts {...props} />
-      {props.task.proof_value && <div className="stack" style={{ gap: 8 }}><h3>Proof</h3><Proof task={props.task} nameOf={nameOf} /></div>}
+      {(props.task.proof_value || props.task.moves.length > 0 || props.task.reply) && <div className="stack" style={{ gap: 8 }}><h3>{props.task.proof_value ? "Proof" : "On record"}</h3><Proof task={props.task} nameOf={nameOf} /></div>}
     </div>
   );
 }

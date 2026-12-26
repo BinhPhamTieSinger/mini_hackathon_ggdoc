@@ -6,7 +6,7 @@ export type Kind = "done" | "late" | "submitted" | "todo" | "new";
 export const kindOf = (t: ProfessorTask): Kind => (t.pending ? "new" : isOverdue(t) ? "late" : t.status);
 
 /** The classes that colour a task. Late work keeps its shape and turns yellow. */
-export const look = (t: ProfessorTask) => `${kindOf(t)}${isTardy(t) ? " tardy" : ""}`;
+export const look = (t: ProfessorTask) => `${kindOf(t)}${t.status !== "todo" && isTardy(t) ? " tardy" : ""}`;
 
 export type Row = { task: ProfessorTask; depth: 0 | 1 };
 

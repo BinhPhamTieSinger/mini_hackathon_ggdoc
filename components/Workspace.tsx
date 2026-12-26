@@ -4,15 +4,16 @@ import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useId
 import { addDays, api, dayOf, getToken, hoursText, longDate, names, shortDate, timeLeft } from "@/lib/client";
 import { ordered } from "@/lib/layout";
 import { docId } from "@/lib/doc";
-import { AI_ID, BY_LEADER, WORDS_PER_HOUR, balance, canBeStrong, checksNeeded, countWords, isOn, isOverdue, maxPartners, namer, offerHours, reviewProblem, sharesOf, splitProblem, team, thinness, today } from "@/lib/rules";
+import { AI_ID, BY_LEADER, WORDS_PER_HOUR, balance, LIMITS, canBeStrong, canReplace, checksNeeded, flagsOf, isOn, isOverdue, maxPartners, namer, offerHours, reviewProblem, sharesOf, splitProblem, team, today } from "@/lib/rules";
+import { shrinkPhoto } from "@/lib/photo";
 import type { MemberView, Task } from "@/lib/types";
 import { Icon } from "./icons";
 import { StrengthsForm } from "./StrengthsForm";
-import { CopyLink, Diff, Dots, ErrorNote, Hours, Loading, Mark, Problem, Proof, QUALITY, STATE, SharedBy, Sheet, thinText, totalHours } from "./ui";
+import { CopyLink, Diff, Dots, ErrorNote, Hours, Loading, Mark, Problem, Proof, QUALITY, STATE, SharedBy, Sheet, totalHours } from "./ui";
 import { usePolling } from "./usePolling";
 import { TaskFacts, Views } from "./Views";
 
-type Act = (body: Record<string, unknown>) => Promise<void>;
+type Act = (body: Record<string, unknown> | FormData) => Promise<MemberView>;
 type Ctx = { p: MemberView; act: Act; nameOf: (id: string | null) => string };
 
 export function Workspace({ id }: { id: string }) {
@@ -21,7 +22,11 @@ export function Workspace({ id }: { id: string }) {
   const token = useCallback(() => (as ? `${getToken(id)}~${as}` : getToken(id)), [id, as]);
   const load = useCallback(() => api<MemberView>(`/api/projects/${id}`, { token: token() }), [id, token]);
   const { data: p, failure, put } = usePolling(load);
-  const act: Act = useCallback(async (body) => put(await api<MemberView>(`/api/projects/${id}`, { token: token(), body })), [id, put, token]);
+  const act: Act = useCallback(async (body) => {
+    const next = await api<MemberView>(`/api/projects/${id}${body instanceof FormData ? "/files" : ""}`, { token: token(), body });
+    put(next);
+    return next;
+  }, [id, put, token]);
 
   if (!p) {
     if (failure?.status === 401) return <Problem title="You haven't joined on this browser">Open the join link your leader sent. If you joined before, use the same phone or computer and the same browser.</Problem>;
@@ -68,7 +73,7 @@ function Planning({ p, act, nameOf }: Ctx) {
       {!p.me.profile_text && (
         <section className="stack-lg">
           <div className="stack" style={{ gap: 6 }}><h2>Your strengths</h2><p className="muted">The plan uses these to pick tasks that suit you.</p></div>
-          <StrengthsForm joinToken={p.join_token} action="Save my answers" onSubmit={(profile_text) => act({ action: "save_profile", profile_text })} />
+          <StrengthsForm joinToken={p.join_token} action="Save my answers" onSubmit={async (profile_text) => void (await act({ action: "save_profile", profile_text }))} />
         </section>
       )}
       {p.me.is_leader || p.tasks.length > 0 ? <Plan p={p} act={act} nameOf={nameOf} /> : (
@@ -345,6 +350,8 @@ function OfferForm({ p, act, task: t, close }: Ctx & { task: Task; close: () => 
   const id = useId();
   const canMove = p.me.is_leader || t.owner_id === p.me.id;
   const room = t.partner_ids.length < maxPartners(p.members.length);
+  // Once there's proof, only a full move is left.
+  const only = t.status !== "todo";
   const [kind, setKind] = useState<"move" | "join">(canMove ? "move" : "join");
   const people = p.members.filter((m) => (kind === "join" ? !isOn(t, m.id) : m.id !== t.owner_id));
   const late = isOverdue(t);
@@ -356,14 +363,17 @@ function OfferForm({ p, act, task: t, close }: Ctx & { task: Task; close: () => 
   };
   return (
     <form className="edit" onSubmit={send}>
-      <fieldset className="levels">
+      {only && <p className="note"><Icon name="alert" /><span>{t.status === "done" ? "This task is already confirmed. " : ""}Moving it starts the task again for the new owner. What was handed in stays on record.</span></p>}
+      {!only && <fieldset className="levels">
         <legend className="label">What do you need?</legend>
         <label className="level"><input type="radio" name="kind" value="move" disabled={!canMove} checked={kind === "move"} onChange={() => setKind("move")} /><span><b>Someone else does it</b><span className="small muted">They take over {t.partner_ids.length ? "the owner's part" : "the task"}, worth {hoursText(offerHours(t, "", "move"))}.</span></span></label>
         <label className="level"><input type="radio" name="kind" value="join" disabled={!room} checked={kind === "join"} onChange={() => setKind("join")} /><span><b>Do it together</b><span className="small muted">{room ? `Each person gets ${hoursText(offerHours(t, "", "join"))}.` : "Someone has to stay off this task to check it."}</span></span></label>
-      </fieldset>
+      </fieldset>}
+      {only && <input type="hidden" name="kind" value="move" />}
       <div className="field"><label htmlFor={`${id}w`}>Who?</label><select className="input" id={`${id}w`} name="to" required defaultValue=""><option value="" disabled>Choose someone</option>{people.map((m) => <option key={m.id} value={m.id}>{m.name}{m.id === p.me.id ? " (you)" : ""}</option>)}</select></div>
       {kind === "move" && <div className="field"><label htmlFor={`${id}d`}>Due</label><input className="input" id={`${id}d`} name="due_date" type="date" required min={late ? today() : undefined} max={p.deadline} defaultValue={late ? (soon < p.deadline ? soon : p.deadline) : t.due_date} /></div>}
-      <p className="small muted">Nothing changes until they say yes.</p>
+      {kind === "move" && <div className="field"><label htmlFor={`${id}r`}>Why is it moving?</label><input className="input" id={`${id}r`} name="reason" required maxLength={LIMITS.note} placeholder="Minh did this part instead" /></div>}
+      <p className="small muted">{kind === "move" ? "Nothing changes until they say yes. Your professor can see the move and the reason." : "Nothing changes until they say yes."}</p>
       <ErrorNote message={error} />
       <div className="row"><button className="btn primary" disabled={busy}>Ask</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
     </form>
@@ -440,7 +450,7 @@ function Progress(ctx: Ctx) {
       {adding && <Sheet label="New task" close={() => setAdding(false)}><TaskForm {...ctx} close={() => setAdding(false)} /></Sheet>}
       {check.length > 0 && (
         <section className="stack-lg">
-          <div className="stack" style={{ gap: 6 }}><h2>Check a teammate&apos;s work</h2><p className="muted prose">Open the proof before you confirm. Your name and your rating appear next to it. If AI checks the work, you don't have to.</p></div>
+          <div className="stack" style={{ gap: 6 }}><h2>Check a teammate&apos;s work</h2><p className="muted prose">Open the proof before you confirm. Your name and your rating appear next to it. AI confirms work it can read and is sure about. You check the rest.</p></div>
           <ul className="list">{check.map((t) => <WorkTask key={t.id} {...ctx} task={t} owner={nameOf(t.owner_id)} />)}</ul>
         </section>
       )}
@@ -472,10 +482,13 @@ function WorkTask({ task: t, owner, sub, ...ctx }: Ctx & { task: Task; owner?: s
 /** Everything this person can do with a task right now, after the plan is locked. */
 function TaskActions({ panel, ...ctx }: Ctx & { task: Task; panel?: boolean }) {
   const { p, act, nameOf, task: t } = ctx;
-  const [form, setForm] = useState<"proof" | "confirm" | "fix" | "offer" | null>(null);
+  const [form, setForm] = useState<"proof" | "confirm" | "fix" | "offer" | "reply" | null>(null);
   const { run, busy, error } = useRun();
   const mine = isOn(t, p.me.id);
   const canAsk = mine || (panel && p.me.is_leader);
+  const again = mine && canReplace(t);
+  const moveable = panel && p.me.is_leader && !t.offer;
+  const reply = mine && flagsOf(t).length > 0 && <button type="button" className="btn" onClick={() => setForm("reply")}>{t.reply ? "Edit reply" : "Reply to the flag"}</button>;
   const done = () => setForm(null);
 
   if (t.pending) {
@@ -492,11 +505,12 @@ function TaskActions({ panel, ...ctx }: Ctx & { task: Task; panel?: boolean }) {
   }
   return (
     <div className="stack">
-      {t.proof_value && <Proof task={t} nameOf={nameOf} />}
+      <Proof task={t} nameOf={nameOf} />
       {t.status === "todo" && t.review_note && <p className="note"><Icon name="alert" /><span>Sent back: {t.review_note}</span></p>}
       {t.status === "todo" && !mine && !panel && !t.offer && !isOverdue(t) && <p className="small muted">{STATE.todo}</p>}
-      {t.status === "todo" && t.offer && (t.offer.to === p.me.id ? (
+      {t.offer && (t.offer.to === p.me.id ? (
         <div className="stack" style={{ gap: 10 }}>
+          {t.offer.reason && <p className="small muted">{nameOf(t.offer.by)}: {t.offer.reason}</p>}
           <p>{nameOf(t.offer.by)} asks you to {t.offer.kind === "join" ? "share this task" : "take over this task"}. You get {hoursText(offerHours(t, p.me.id, t.offer.kind))}{t.offer.due_date && `, and it's due ${shortDate(t.offer.due_date)}`}.</p>
           <ErrorNote message={error} />
           <div className="row">
@@ -507,15 +521,22 @@ function TaskActions({ panel, ...ctx }: Ctx & { task: Task; panel?: boolean }) {
       ) : (
         <div className="row small muted"><span>{nameOf(t.offer.to)} was asked to {t.offer.kind === "join" ? "share this" : "take this over"}.</span>{canAsk && <button type="button" className="btn quiet small" style={{ margin: 0 }} disabled={busy} onClick={() => run(() => act({ action: "cancel_offer", task_id: t.id }))}>Cancel request</button>}</div>
       ))}
-      {t.status === "todo" && (form === "proof" ? <ProofForm act={act} task={t} close={done} /> : form === "offer" ? <OfferForm {...ctx} close={done} /> : (
+      {form === "proof" ? <ProofForm act={act} task={t} close={done} /> : form === "offer" ? <OfferForm {...ctx} close={done} /> : form === "reply" ? <ReplyForm act={act} task={t} close={done} /> : t.status === "todo" ? (
         <>
           {mine && isOverdue(t) && <p className="small muted">You can still hand this in. It will be marked as late.</p>}
           {(mine || canAsk) && <div className="row">
             {mine && <button type="button" className="btn" onClick={() => setForm("proof")} aria-label={`Add proof for ${t.title}`}>Add proof</button>}
             {canAsk && !t.offer && <button type="button" className="btn" onClick={() => setForm("offer")} aria-label={`Hand over or share ${t.title}`}>Hand over or share</button>}
+            {reply}
           </div>}
         </>
-      ))}
+      ) : (again || reply || moveable) && (
+        <div className="row">
+          {again && <button type="button" className="btn" onClick={() => setForm("proof")}>Replace proof</button>}
+          {reply}
+          {moveable && <button type="button" className="btn" onClick={() => setForm("offer")}>Move to someone else</button>}
+        </div>
+      )}
       {t.status === "submitted" && !form && <AICheck act={act} task={t} />}
       {t.confirmed_by === AI_ID && !mine && (form === "fix" ? <FixForm act={act} task={t} close={done} /> : <div><button type="button" className="btn" onClick={() => setForm("fix")}>Not right? Send it back</button></div>)}
       {t.status === "submitted" && !mine && (t.checks.some((c) => c.by === p.me.id) ? <p className="small muted">You checked this. One more teammate has to check it too.</p> : form === "confirm" ? <ConfirmForm act={act} task={t} needed={checksNeeded(p.members.length, t)} close={done} /> : form === "fix" ? <FixForm act={act} task={t} close={done} /> : (
@@ -528,21 +549,48 @@ function TaskActions({ panel, ...ctx }: Ctx & { task: Task; panel?: boolean }) {
   );
 }
 
-/** AI can do the check instead of a teammate, when the work is something it can read. */
+const READING = 40_000;
+
+/** AI reads new proof by itself. The button is for when that didn't happen, such as a lost connection. */
 function AICheck({ act, task }: { act: Act; task: Task }) {
   const { run, busy, error } = useRun();
-  const problem = reviewProblem(task);
-  if (problem) return task.ai_check || thinness(task) ? null : <p className="small muted">{problem}</p>;
+  const [, wake] = useState(0);
+  const left = task.ai_check ? 0 : new Date(task.submitted_at!).getTime() + READING - Date.now();
+  useEffect(() => {
+    if (left <= 0) return;
+    const timer = setTimeout(() => wake((n) => n + 1), Math.min(left, READING) + 100);
+    return () => clearTimeout(timer);
+  });
+  if (reviewProblem(task)) return null;
+  if (left > 0) return <p className="row small muted" style={{ gap: 10 }} role="status"><Dots />AI is reading the work</p>;
   return (
     <div className="stack" style={{ gap: 8 }}>
       <ErrorNote message={error} />
       <div><button type="button" className="btn" disabled={busy} aria-busy={busy} onClick={() => run(() => act({ action: "ai_review", task_id: task.id }))}>{busy ? <><Dots />Reading the work</> : "Check with AI"}</button></div>
-      <p className="small muted">AI reads the work and either confirms it or says what&apos;s missing. If it confirms, no teammate has to. The work is sent to Google Gemini.</p>
+      <p className="small muted">If the work covers the task, AI confirms it and no teammate has to. The work is sent to Google Gemini.</p>
     </div>
   );
 }
 
-const LEVELS = ["", "The work is done, but the proof says little.", "The proof shows the finished work.", "Anyone could check it: a link and an explanation."];
+function ReplyForm({ act, task, close }: { act: Act; task: Task; close: () => void }) {
+  const { run, busy, error } = useRun();
+  const id = useId();
+  const send = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const text = new FormData(e.currentTarget).get("text");
+    void run(async () => { await act({ action: "reply_flag", task_id: task.id, text }); close(); });
+  };
+  return (
+    <form className="edit" onSubmit={send}>
+      <div className="field"><label htmlFor={id}>Your reply</label><textarea className="input" id={id} name="text" required maxLength={LIMITS.note} autoFocus style={{ minHeight: 76 }} defaultValue={task.reply?.text} /></div>
+      <p className="small muted">Your group and professor see it next to the flag. The flag stays.</p>
+      <ErrorNote message={error} />
+      <div className="row"><button className="btn primary" disabled={busy}>Save reply</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
+    </form>
+  );
+}
+
+const LEVELS = ["", "The work is done, but the proof says little.", "The proof shows the finished work.", "Anyone could check it: the work itself and an explanation."];
 
 function ConfirmForm({ act, task, needed, close }: { act: Act; task: Task; needed: number; close: () => void }) {
   const { run, busy, error } = useRun();
@@ -553,10 +601,10 @@ function ConfirmForm({ act, task, needed, close }: { act: Act; task: Task; neede
     const form = new FormData(e.currentTarget);
     void run(() => act({ action: "confirm", task_id: task.id, quality: form.get("quality"), note: form.get("note") }));
   };
-  const thin = thinText(task);
+  const thin = flagsOf(task).find((f) => f.kind === "thin")?.text;
   if (thin) return (
     <form className="edit" onSubmit={send}>
-      <p className="note"><Icon name="alert" /><span>This proof is thin: {thin}. {needed > 1 ? "Two teammates have to check it, and it" : "It"} counts as basic. Your name and what you write appear next to it.</span></p>
+      <p className="note"><Icon name="alert" /><span>{thin}. {needed > 1 ? "Two teammates have to check it, and it" : "It"} counts as basic. Your name and what you write appear next to it.</span></p>
       <div className="field"><label htmlFor={id}>What did you open, and what did you see?</label><textarea className="input" id={id} name="note" required maxLength={300} autoFocus style={{ minHeight: 76 }} placeholder="Opened the report. The results section is finished." /></div>
       <ErrorNote message={error} />
       <div className="row"><button className="btn primary" disabled={busy}>The work is done</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
@@ -569,7 +617,7 @@ function ConfirmForm({ act, task, needed, close }: { act: Act; task: Task; neede
         {[1, 2, 3].map((n) => (
           <label key={n} className="level">
             <input type="radio" name="quality" value={n} required disabled={n === 3 && !strong} />
-            <span><b>{QUALITY[n]}</b><span className="small muted">{n === 3 && !strong ? "Needs both a link and an explanation." : LEVELS[n]}</span></span>
+            <span><b>{QUALITY[n]}</b><span className="small muted">{n === 3 && !strong ? "Needs both the work and an explanation." : LEVELS[n]}</span></span>
           </label>
         ))}
       </fieldset>
@@ -596,42 +644,68 @@ function FixForm({ act, task, close }: { act: Act; task: Task; close: () => void
   );
 }
 
+const ACCEPT = "image/*,.pdf,.docx,.pptx,.xlsx,.txt,.csv";
+
 function ProofForm({ act, task, close }: { act: Act; task: Task; close: () => void }) {
   const { run, busy, error } = useRun();
   const id = useId();
+  const [way, setWay] = useState<"file" | "link">("file");
+  const [file, setFile] = useState<File | null>(null);
   const [link, setLink] = useState("");
   const [note, setNote] = useState("");
-  const url = link.trim();
-  const isDoc = !!docId(url);
-  // Tell the owner while they can still fix it, not after a teammate sends it back.
-  const thin = (url || note.trim()) && !isDoc
-    ? thinness({ estimated_hours: task.estimated_hours, proof_type: url ? "link" : "text", proof_value: url || note, proof_note: url ? note : null, proof_words: null })
-    : null;
+  const isDoc = way === "link" && !!docId(link);
+  const words = Math.ceil(task.estimated_hours * WORDS_PER_HOUR.doc);
   const send = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.currentTarget));
-    void run(async () => { await act({ action: "submit_proof", task_id: task.id, ...body }); close(); });
+    void run(async () => {
+      let next: MemberView;
+      if (way === "file") {
+        if (!file) throw new Error("Choose a file or photo.");
+        const small = await shrinkPhoto(file);
+        if (small.size > LIMITS.file) throw new Error("That file is over 4 MB. Put it in Google Drive and add the link instead.");
+        const form = new FormData();
+        form.set("task_id", task.id);
+        form.set("proof_note", note);
+        form.set("file", small);
+        next = await act(form);
+      } else next = await act({ action: "submit_proof", task_id: task.id, proof_link: link, proof_note: note });
+      const saved = next.tasks.find((t) => t.id === task.id);
+      // The proof is already safe. AI reads it afterwards, and a problem there never reaches the student as an error.
+      if (saved && !reviewProblem(saved)) void act({ action: "ai_review", task_id: task.id }).catch(() => {});
+      close();
+    });
   };
   return (
     <form className="edit" onSubmit={send}>
-      <div className="field"><label htmlFor={`${id}l`}>Link to the finished work</label><input className="input" id={`${id}l`} name="proof_link" type="url" maxLength={2000} placeholder="https://" value={link} onChange={(e) => setLink(e.target.value)} /></div>
-      <div className="field"><label htmlFor={`${id}n`}>What did you do?</label><textarea className="input" id={`${id}n`} name="proof_note" maxLength={2000} style={{ minHeight: 96 }} placeholder="Cleaned 64 answers and removed 3 incomplete ones" value={note} onChange={(e) => setNote(e.target.value)} /></div>
-      {thin ? (
-        <p className="note"><Icon name="alert" /><span>{thin.kind === "link" ? "Say what you did, so others know what to look for." : `That's ${countWords(note)} of about ${thin.need} words for ${hoursText(task.estimated_hours)} of work. Write more, or add a link to the work.`} You can submit it like this, but it will be marked as thin proof.</span></p>
-      ) : isDoc ? (
-        <p className="small muted">AI and your teammates can only open the doc if you set it to &quot;Anyone with the link can view&quot;. We count its words. For {hoursText(task.estimated_hours)} of work we expect at least {Math.ceil(task.estimated_hours * WORDS_PER_HOUR.doc)}.</p>
-      ) : <p className="small muted">Fill in both for strong proof. A teammate or AI checks it, and your professor can see it.</p>}
+      <div className="seg" role="group" aria-label="Kind of proof" style={{ justifySelf: "start" }}>
+        <button type="button" aria-pressed={way === "file"} onClick={() => setWay("file")}>File or photo</button>
+        <button type="button" aria-pressed={way === "link"} onClick={() => setWay("link")}>Link</button>
+      </div>
+      {way === "file" ? (
+        <div className="stack" style={{ gap: 8 }}>
+          <label className="drop">
+            <input type="file" accept={ACCEPT} aria-label="File or photo of the finished work" onChange={(e) => { const f = e.target.files?.[0]; if (f) setFile(f); }} />
+            <Icon name={file ? "check" : "file"} size={20} /><span>{file ? file.name : "Choose or drop a file or photo"}<small className="muted">{file ? "Choose another to replace it" : "Photo, PDF, Word, PowerPoint, Excel or text, up to 4 MB"}</small></span>
+          </label>
+          <p className="small muted">Photos are made smaller, and the place they were taken is removed.</p>
+        </div>
+      ) : (
+        <div className="field"><label htmlFor={`${id}l`}>Link to the finished work</label><input className="input" id={`${id}l`} type="url" required maxLength={2000} placeholder="https://" value={link} onChange={(e) => setLink(e.target.value)} />
+          {isDoc && <p className="small muted">Set the doc to &quot;Anyone with the link can view&quot;. For {hoursText(task.estimated_hours)} of work we expect at least {words} words.</p>}</div>
+      )}
+      <div className="field"><label htmlFor={`${id}n`}>What did you do?</label><textarea className="input" id={`${id}n`} maxLength={2000} style={{ minHeight: 76 }} placeholder="Cleaned 64 answers and removed 3 incomplete ones" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+      <p className="small muted">AI (Google Gemini) reads your work to check it covers the task. Your group and professor can see if it&apos;s flagged. For photos and private links, a teammate checks instead.</p>
       <ErrorNote message={error} />
-      <div className="row"><button className="btn primary" disabled={busy}>Submit proof</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
+      <div className="row"><button className="btn primary" disabled={busy} aria-busy={busy}>{busy ? <><Dots />Submitting</> : task.status === "todo" ? "Submit proof" : "Replace proof"}</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
     </form>
   );
 }
 
-type Run = { run: (job: () => Promise<void>) => Promise<void>; busy: boolean; error: string | null };
+type Run = { run: (job: () => Promise<unknown>) => Promise<void>; busy: boolean; error: string | null };
 function useRun(): Run {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const run = useCallback(async (job: () => Promise<void>) => {
+  const run = useCallback(async (job: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try { await job(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }

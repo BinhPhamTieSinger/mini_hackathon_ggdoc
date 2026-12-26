@@ -18,14 +18,17 @@ const STEPS: Step[] = [
   { back: true, title: "Something edited?", text: "Every acceptance resets, so nobody agrees to a plan they haven't seen." },
   { title: "Lock", text: "Once all have accepted, agreed tasks can't change.", who: "Automatic" },
   { back: true, title: "More work turns up?", text: "The leader adds a task or subtask, which counts once its owner agrees. Tasks nobody has handed in can be deleted." },
-  { back: true, title: "Can't do your task?", text: "Ask a teammate to take it over or share it. When they say yes, the hours move with it." },
-  { title: "Add proof", text: "Finish a task, then add a link and say what you did.", who: "Task owner" },
+  { back: true, title: "Can't do your task?", text: "Ask a teammate to take it over or share it. When they say yes, the hours move with it, and the reason stays on record." },
+  { title: "Add proof", text: "Finish a task, then add a file, a photo or a link. AI reads it and checks that it covers the task.", who: "Task owner" },
   { back: true, title: "Missed the due date?", text: "You can still hand it in. It counts, and it stays yellow so everyone can see it was late." },
   { back: true, title: "Two sentences for four hours of work?", text: "Code compares the proof with the hours and marks it as thin. Two teammates then have to check it and say what they saw." },
-  { back: true, title: "Not finished?", text: "A teammate or AI sends it back with a reason, and the owner adds new proof." },
-  { green: true, title: "Confirm", text: "A teammate checks the proof and rates it basic, clear or strong. For written work and shared Google Docs, AI can check instead. The task turns green.", who: "Teammate or AI" },
+  { back: true, title: "AI sees a clear gap?", text: "The task gets a flag. Its owner can reply or hand in new work, and a teammate decides." },
+  { back: true, title: "A photo or a private link?", text: "AI can't read those, so the task says it needs review until a teammate has opened it." },
+  { back: true, title: "Not finished?", text: "A teammate sends it back with a reason, and the owner adds new proof." },
+  { back: true, title: "Someone else did the work?", text: "The leader can move the task to them, even after proof was added. What the first owner handed in stays on record." },
+  { green: true, title: "Confirm", text: "If AI finds that the work covers the task, it's confirmed. Otherwise a teammate opens it and rates the proof basic, clear or strong. The task turns green.", who: "Teammate or AI" },
   { back: true, title: "AI got it wrong?", text: "When AI isn't sure, a teammate decides. A teammate can also send back anything AI confirmed." },
-  { title: "Show the professor", text: "A read-only link shows each person's contribution, the proof and the full history.", who: "Professor" },
+  { title: "Show the professor", text: "A read-only link opens on who agreed to what, who finished it and what needs a second look, with the proof behind every flag.", who: "Professor" },
 ];
 
 export default function How() {
