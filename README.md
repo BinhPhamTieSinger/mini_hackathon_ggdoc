@@ -143,6 +143,8 @@ Upload a CV as a PDF or enter a GitHub username. AI suggests skills and a short 
 
 **AI has to show where it found each skill.** It quotes the exact words, and the page underlines them in the student's own text. Plain code checks that those words are really there. If they aren't, the skill is dropped ([`lib/evidence.ts`](lib/evidence.ts)). Tasks work the same way: next to each task, its owner sees the words of theirs that it was matched to. Nobody else receives those words.
 
+<img src="docs/images/evidence.jpg" width="520" alt="A CV with the words behind each skill underlined in green">
+
 ## Where AI is used, and what it costs
 
 AI drafts the plan and people agree to it. AI can also check finished work, and a teammate can overrule it. It never ranks people.
