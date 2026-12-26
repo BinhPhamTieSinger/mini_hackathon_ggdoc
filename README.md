@@ -155,6 +155,8 @@ AI drafts the plan and people agree to it. AI can also check finished work, and 
 
 A group of four that uses the planning steps once makes about seven calls, plus one for each piece of written work. Finding thin proof, adding up hours, contribution and history are plain code.
 
+**A whole project costs about $0.16** for four students and 18 pieces of work, at Google's price from January 2027. In our tests AI found 66 of 67 skills, gave 74 of 74 tasks to the best person, and judged 40 of 40 pieces of work correctly after we fixed two mistakes. [How we tested it, and what it doesn't prove](docs/ai-check.md).
+
 The live demo runs on the developer's own key, so there are limits: 30 planning calls, 36 profile reads and 80 checks per project, and 400 calls a day for the whole site (`AI_DAILY_LIMIT`). To use your own key instead, run your own copy.
 
 ## Privacy
