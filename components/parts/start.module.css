@@ -15,7 +15,7 @@
 .assignment > :first-child, .assignment textarea { grid-column: 1/-1; }
 .assignment textarea { grid-row: 2; min-height: 148px; }
 .assignment :global(.btn), .share :global(.btn) { padding-inline: 8px; }
-.preview, .desktop, .code span { display: none; }
+.desktop, .code span { display: none; }
 .code { display: flex; gap: 44px; align-items: center; }
 .code svg { width: min(100%, 360px); height: auto; }
 .share { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -39,15 +39,9 @@
   .strengths { padding: 26px; background: var(--paper); border: 2px solid transparent; border-image: var(--o-pencil) 18 / 18px / 7px stretch; }
 }
 @container main (min-width: 760px) {
-  .newProject { grid-template-columns: minmax(375px, 41fr) minmax(0,55fr); gap: 4%; }
+  .newProject { max-width: 660px; }
   .columns { grid-template-columns: minmax(0, 55fr) minmax(0,45fr); gap: 4%; }
-  .compact { display: none; }
-  .preview { display: flex; flex-direction: column; gap: 16px; align-self: stretch; }
-  .preview > :last-child { margin-top: auto; }
-  .notes { display: grid; grid-template-columns: 1fr 1.35fr 1fr; gap: 22px; padding: 14px 12px; }
-  .notes span { position: relative; }
-  .notes span::before, .code span::before { content: ""; position: absolute; width: 60px; height: 5px; background: var(--rule-pencil) center/100% 100%; left: 20%; bottom: calc(100% + 30px); transform: rotate(-58deg); }
-  .notes span::after { content: ""; position: absolute; width: 5px; height: 5px; background: var(--line-pencil); left: calc(20% + 44px); bottom: calc(100% + 55px); }
+  .code span::before { content: ""; position: absolute; width: 60px; height: 5px; background: var(--rule-pencil) center/100% 100%; left: 20%; bottom: calc(100% + 30px); transform: rotate(-58deg); }
   .code svg { width: 63%; }
   .code span { display: block; position: relative; max-width: 110px; }
   .code span::before { left: -51px; bottom: 45%; width: 46px; transform: rotate(-32deg); }

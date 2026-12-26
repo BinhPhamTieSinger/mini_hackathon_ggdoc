@@ -4,7 +4,7 @@
 
 Live site: **https://splitty-groups.netlify.app** (choose "Open a sample project" to look around without signing up, and switch between the four members to see what each one can do)
 
-![A project drawn as a floor plan: one room per person, and more floor space means more hours](docs/images/map.jpg)
+![A project drawn as a tree: the project in the middle, one branch per person, and their tasks with proof at the ends](docs/images/map.jpg)
 
 ## The problem
 
@@ -40,11 +40,11 @@ flowchart LR
 
 | View | What it shows |
 | --- | --- |
-| **Map** | A floor plan with one room per person. More floor space means more hours |
-| **Timeline** | A Gantt chart with subtasks and today's date |
-| **Activity** | One square per person per day, like GitHub contributions, plus who did what |
+| **Your work** | Your next task first, with the ones after it right below. When you hand one in, the following one moves up |
+| **Contributions** | Who did what, in confirmed hours, plus one square per person per day like on GitHub |
 | **History** | A Git-style tree of every proof added, sent back and confirmed |
-| **List** | Every task by person, with its proof |
+| **Map** | The project in the middle, one branch per person, and their tasks at the ends. A shared task has a line to everyone on it |
+| **Timeline** | A Gantt chart with subtasks and today's date |
 
 Each person has one color everywhere. Dense lines mean confirmed, light lines mean waiting for a check, and plain means not done yet. A red outline is overdue, a red corner was handed in late, and yellow with a dotted edge isn't agreed yet.
 
@@ -66,7 +66,7 @@ The professor's page has two parts. **Who did what** has one row per student, an
 | AI check | AI found a clear gap between the work and the task |
 | Needs review | AI couldn't open the file or link. It disappears once a teammate confirms the work |
 
-Late, thin and AI flags stay after the work is confirmed. The owner can add one short reply next to them, and can hand in thin or AI-flagged work again. There are no grades, scores or rankings, and students are always listed in group order.
+Late, thin and AI flags stay after the work is confirmed. The owner can hand in thin or AI-flagged work again. There are no grades, scores or rankings, and students are always listed in group order.
 
 ![Activity squares for each person](docs/images/activity.jpg)
 
@@ -125,7 +125,7 @@ This is counting, not judging. It can't tell whether 500 words are good ones, an
 - **Big task?** The leader or the owner can have AI split a task or subtask into 2 to 4 steps for the same person. The total hours stay the same, so the plan stays fair.
 - **Can't do your task?** Ask a teammate to take it over. When they say yes, the hours and the credit move to them, with a new due date if needed.
 - **Someone else did your task?** The leader can move it to them, even after proof was added. The reason, the old due date and what the first owner handed in stay visible to the professor.
-- **Too much for one person?** Several people can share a task. They split its hours evenly, it appears in each of their rooms, and someone outside it has to do the check. Someone who shares a task can hand over just their own part.
+- **Too much for one person?** Several people can share a task. They split its hours evenly, the map connects it to each of them, and someone outside it has to do the check. Someone who shares a task can hand over just their own part.
 - **Missed the due date?** You can still hand it in. The work counts in full, but it stays marked as late.
 - **Task no longer needed?** The leader can delete any task or subtask that has no proof, isn't overdue and never changed hands. The deletion stays in the history.
 - **More work turns up?** The leader adds tasks or subtasks at any time. After the lock, each one counts only when its owner agrees.
@@ -169,7 +169,7 @@ The live demo runs on the developer's own key, so there are limits: 30 planning 
 - A CV stays on the student's device. Only its text is sent to the AI, without email addresses, phone numbers and lines that look like a street address. The text isn't saved. The student's name isn't removed.
 - Written work is sent to the AI service when it's handed in, and the form says so. Only the number of words and AI's one-sentence note are saved, never the text it read. Photos are never sent.
 - Uploaded files are stored with the project. Anyone who has a file's link can open it.
-- The professor link shows tasks, owners, hours, proof, ratings, flags, replies and history. It leaves out strengths answers, reasons and the notes on returned work. AI's notes are left out too, though its flags are shown.
+- The professor link shows tasks, owners, hours, proof, ratings, flags and history. It leaves out strengths answers, reasons and the notes on returned work. AI's notes are left out too, though its flags are shown.
 - Links contain long random secrets. Anyone with a link can use it, so share it with care.
 
 ## What it can't do

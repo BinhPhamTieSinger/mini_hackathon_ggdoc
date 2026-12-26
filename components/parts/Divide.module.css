@@ -75,7 +75,7 @@
 .answers dl { display: grid; gap: 14px; margin: 12px 0 18px; }
 .answers dt { font-size: 13px; line-height: 18px; color: var(--graphite); }
 .answers dd { overflow-wrap: anywhere; }
-@container main (min-width: 780px) { .wait { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); } }
+.wait { max-width: 640px; }
 
 @media (max-width: 719px) {
   .phoneOnly { display: block; }

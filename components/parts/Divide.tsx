@@ -1,6 +1,5 @@
 "use client";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import { FloorPlan } from "@/components/draw/FloorPlan";
 import type { Ctx } from "@/components/project/ctx";
 import { DeleteTask, SplitTask, TaskForm } from "@/components/project/TaskForm";
 import { Icon, Note, Pop, Roll, Tag, Tip, TipGroup, useMedia, useRun } from "@/components/kit";
@@ -118,7 +117,7 @@ export default function Divide(ctx: Ctx) {
         </div>
       </section>
       {!locked && <div className={css.phoneOnly}><div className="row">{add("btn quiet")}<button type="button" className="btn quiet" onClick={() => setHand(true)}>Assign them by hand</button>{!loose && <button type="button" className="btn quiet" disabled={ai.busy || few} aria-busy={busy("assign_tasks")} onClick={() => ask("assign_tasks")}>Divide again with AI</button>}</div></div>}
-      {!locked && <Other {...ctx} tabs={["map", "timeline", "list", "history"]} />}
+      {!locked && <Other {...ctx} tabs={["map", "timeline", "history"]} />}
       <div className="bar"><p className="small muted" style={{ textAlign: "center" }}>{sums}, about {hoursText(Math.round(each * 10) / 10).replace(" h", "")} for each of you</p>{loose && !locked ? divide : next}</div>
     </>
   );
@@ -311,7 +310,6 @@ function Waiting(ctx: Ctx) {
       </div>
       {reviewing && <div className={css.wideOnly}><button type="button" className="btn primary" onClick={() => go("agree")}>Review the plan</button></div>}
       <div className={css.wait}>
-        {reviewing ? <FloorPlan members={p.members} tasks={p.tasks} look="proposal" size="small" /> : <FloorPlan members={p.members} tasks={[]} look="rooms" notes={{ [p.me.id]: "Your room. Tasks go in here." }} />}
         <section className={`card ${css.answers}`}>
           <h2>Your answers</h2>
           {answers.length ? <dl>{answers.map(([k, v], i) => <div key={i}>{k && <dt>{k}</dt>}<dd>{v}</dd></div>)}</dl> : <p className="muted" style={{ margin: "8px 0 16px" }}>You haven&apos;t answered yet. The plan uses your answers to pick tasks that suit you.</p>}
@@ -324,7 +322,7 @@ function Waiting(ctx: Ctx) {
           <div className={`card ${css.table}`}><ul className={css.rows}>{ordered(p.tasks).map((r) => <Row key={r.task.id} {...ctx} task={r.task as Task} sub={r.depth === 1} edit={false} owners={p.tasks.some((t) => t.owner_id)} />)}</ul></div>
         </section>
       )}
-      {has && <Other {...ctx} tabs={["map", "timeline", "list", "history"]} />}
+      {has && <Other {...ctx} tabs={["map", "timeline", "history"]} />}
       {reviewing && <div className="bar"><button type="button" className="btn primary" onClick={() => go("agree")}>Review the plan</button></div>}
     </>
   );

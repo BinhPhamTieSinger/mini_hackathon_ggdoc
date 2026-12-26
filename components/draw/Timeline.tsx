@@ -7,7 +7,7 @@ import { colorIn } from "@/lib/people";
 import { isTardy, today } from "@/lib/rules";
 import { box, hatch, line, seedOf } from "@/lib/sketch";
 import type { ProfessorTask } from "@/lib/types";
-import type { PickTask } from "./FloorPlan";
+import type { PickTask } from "./TaskMap";
 import css from "./timeline.module.css";
 
 type Props = { members: Person[]; tasks: ProfessorTask[]; from: string; to: string; selected?: string | null; onPick?: PickTask };

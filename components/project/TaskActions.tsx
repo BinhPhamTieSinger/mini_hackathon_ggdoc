@@ -11,7 +11,6 @@ import type { Ctx } from "./ctx";
 import { FixForm } from "./FixForm";
 import { HoursSplit, OfferForm } from "./OfferForm";
 import { ProofForm } from "./ProofForm";
-import { ReplyForm } from "./ReplyForm";
 import css from "./work.module.css";
 
 /** What someone just did, so the page can say what happens next. */
@@ -82,7 +81,7 @@ const AI_SAYS = { ok: "Checked by AI. It covers the task.", unsure: "AI couldn't
 export function CardProof({ task: t, nameOf }: { task: Task; nameOf: Ctx["nameOf"] }) {
   const flags = flagsOf(t).filter((f) => f.kind !== "overdue");
   const ai = t.ai_check;
-  if (!t.proof_value && !flags.length && !t.reply) return null;
+  if (!t.proof_value && !flags.length) return null;
   return (
     <div className={css.proof}>
       <WorkLink task={t} />
@@ -92,7 +91,6 @@ export function CardProof({ task: t, nameOf }: { task: Task; nameOf: Ctx["nameOf
         return <p key={f.kind} className="small"><b>{head}</b>{rest.length > 0 && <span className="muted"> {rest.join(": ")}</span>}</p>;
       })}
       {ai && (AI_SAYS[ai.result] || ai.note) && <p className="small muted">{AI_SAYS[ai.result] || `AI noticed: ${ai.note}`}</p>}
-      {t.reply && <p className="small"><b>{nameOf(t.reply.by ?? t.owner_id)}</b> <span className="muted">replied, {stamp(t.reply.at)}</span><br />{t.reply.text}</p>}
       {t.checks.map((c) => <p key={c.by} className="small"><b>{nameOf(c.by)}</b> <span className="muted">checked it on {at(c.at)}</span><br />{c.note}</p>)}
     </div>
   );
@@ -113,7 +111,7 @@ export function Asked({ task: t, act, nameOf, canCancel }: Pick<Ctx, "act" | "na
   );
 }
 
-type Form = "proof" | "confirm" | "fix" | "offer" | "reply";
+type Form = "proof" | "confirm" | "fix" | "offer";
 type Deed = { name: Form; label: string; title: string; aria?: string; main?: boolean; proof?: boolean; body: ReactNode };
 
 /**
@@ -169,7 +167,6 @@ export function TaskActions({ panel = false, brief = false, primary = panel, onD
     const label = open ? "Hand over or share" : "Move to someone else";
     deeds.push({ name: "offer", label, title: label, aria: `${label}: ${t.title}`, body: <OfferForm {...ctx} close={close} onSent={(to) => did("asked", to)} /> });
   }
-  if (mine && flagsOf(t).length > 0) deeds.push({ name: "reply", label: t.reply ? "Edit reply" : "Reply to the flag", title: "Reply to the flag", body: <ReplyForm act={act} task={t} close={close} /> });
   // Thin proof is checked right on its card, so what they write about stays in view.
   const stays = (d: Deed) => panel || (d.name === "confirm" && thin);
   const now = deeds.find((d) => d.name === form && stays(d));

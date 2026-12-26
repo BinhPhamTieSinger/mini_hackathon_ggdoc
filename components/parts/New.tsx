@@ -1,17 +1,15 @@
 "use client";
 import { useRef, useState } from "react";
-import { addDays, hoursText } from "@/lib/client";
+import { addDays } from "@/lib/client";
 import { readPdf } from "@/lib/read";
-import { LIMITS, professorView, today } from "@/lib/rules";
-import { SAMPLE_BRIEF, SAMPLE_NAME, sampleProject } from "@/lib/sample";
+import { LIMITS, today } from "@/lib/rules";
+import { SAMPLE_BRIEF, SAMPLE_NAME } from "@/lib/sample";
 import { FilePick } from "../FilePick";
-import { FloorPlan } from "../draw/FloorPlan";
 import { ErrorNote } from "../kit";
 import { SampleButton, useOpen } from "../useOpen";
 import css from "./start.module.css";
 
 export default function New() {
-  const [sample] = useState(() => professorView(sampleProject({ id: "sample", join: "", view: "", token_hash: "" })));
   const [reading, setReading] = useState(false);
   const { open, busy, error, setError } = useOpen();
   const [date, setDate] = useState("");
@@ -64,17 +62,9 @@ export default function New() {
         </div>
         <p className="small muted">The brief and everyone’s answers go to Google Gemini through Runware. AI can be wrong, so your group checks the plan before it counts.</p>
         {error && <ErrorNote message={error} />}
-        <div className={css.compact}><SampleButton quiet /></div>
+        <div><SampleButton quiet /></div>
         <div className="row"><div className="bar"><button className="btn primary" disabled={busy || reading} aria-busy={busy}>{busy ? "Creating" : "Create project"}</button></div><div className={css.desktop}>{fill}</div></div>
       </form>
-      <aside className={css.preview}>
-        <h3>Sample project with four people and {hoursText(sample.tasks.filter((t) => !t.pending).reduce((sum, t) => sum + t.estimated_hours, 0))} of work</h3>
-        <FloorPlan members={sample.members} tasks={sample.tasks.filter((t) => !t.pending)} look="proposal" />
-        <div className={`hand ${css.notes}`}>
-          <span>One room for each of you</span><span>The floor area is the hours, so no room is much bigger</span><span>It stays in pencil until everyone accepts</span>
-        </div>
-        <div><SampleButton quiet /></div>
-      </aside>
     </div>
   </div>;
 }

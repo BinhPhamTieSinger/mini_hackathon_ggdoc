@@ -98,7 +98,7 @@ export function sampleProject(ids: { id: string; join: string; view: string; tok
       proof_file: null, proof_words: null, first_proof_at: has ? at(sent, 6 + (i % 3)) : null,
       ai_check: title === "Write the introduction" ? { at: at(9, 9), result: "flag", note: "It covers the history of bubble tea, but not our campus, our question or the report." }
         : has && link && !by ? { at: at(sent, 6 + (i % 3)), result: "unread", note: "" } : null,
-      reply: title === "Write the introduction" ? { text: "I wanted to start with the history. I can add the part about our campus.", at: at(10, 20) } : null,
+      reply: null,
       // Four words for 1.5 hours of work: thin, so two teammates had to look and say what they saw.
       checks: title !== THIN ? [] : [
         { by: "minh", at: at(sent!, 8), note: "Opened the answer sheet and counted 34 rows." },
@@ -130,7 +130,6 @@ export function sampleProject(ids: { id: string; join: string; view: string; tok
     { at: at(12, 22), type: "proof", by: "huy", by_name: "Huy", task_id: idOf(MOVED), title: MOVED, owner_id: "huy" },
     { at: at(13, 10), type: "offered", by: "minh", by_name: "Minh", task_id: idOf(MOVED), title: MOVED, owner_id: "huy", other: "Trang", kind: "move" },
     { at: at(13, 12), type: "moved", by: "trang", by_name: "Trang", task_id: idOf(MOVED), title: MOVED, owner_id: "trang", other: "Huy" },
-    { at: at(10, 20), type: "replied", by: "huy", by_name: "Huy", task_id: idOf("Write the introduction"), title: "Write the introduction", owner_id: "huy" },
     { at: at(8, 8), type: "checked", by: "minh", by_name: "Minh", task_id: idOf(THIN), title: THIN, owner_id: "trang" },
     { at: at(15, 21), type: "offered", by: "huy", by_name: "Huy", task_id: idOf(STUCK), title: STUCK, owner_id: "huy", other: "Trang", kind: "move" },
     { at: at(15, 20), type: "added", by: "minh", by_name: "Minh", task_id: "t20", title: "Print handouts for the class", owner_id: "trang" },

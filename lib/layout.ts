@@ -32,15 +32,13 @@ export function groups(members: Person[], tasks: ProfessorTask[], shared = false
 }
 
 type Box = { x: number; y: number; w: number; h: number };
-export type MapNode = Box & { key: string; person?: Person; row?: Row; side: -1 | 1 };
-export type MapEdge = { key: string; d: string; look: string };
-
-const PITCH = 64;
-const TASK = 56;
+export type MapNode = Box & { key: string; person?: Person; row?: Row; side: -1 | 1; owner?: string };
+export type MapEdge = { key: string; d: string; look: string; person: string };
 
 /** Two-sided mind map when there's room, one indented tree when there isn't. */
-export function mapLayout(members: Person[], tasks: ProfessorTask[], width: number): { nodes: MapNode[]; edges: MapEdge[]; height: number } {
-  const narrow = width < 900;
+export function mapLayout(members: Person[], tasks: ProfessorTask[], width: number, TASK = 56): { nodes: MapNode[]; edges: MapEdge[]; height: number } {
+  const PITCH = TASK + 8;
+  const narrow = width < 820;
   // With one column there's no room for lines between people, so a shared task appears under each of them instead.
   const all = groups(members, tasks, narrow);
   const nodes: MapNode[] = [];
@@ -52,15 +50,15 @@ export function mapLayout(members: Person[], tasks: ProfessorTask[], width: numb
     let y = 64;
     for (const { person, rows } of all) {
       nodes.push({ key: `m-${person.id}`, person, x: 20, y, w: width - 20, h: 36, side: 1 });
-      edges.push({ key: `m-${person.id}`, d: elbow(8, 48, 20, y + 18), look: "trunk" });
+      edges.push({ key: `m-${person.id}`, d: elbow(8, 48, 20, y + 18), look: "trunk stem", person: person.id });
       const top = y + 36;
       y += 44;
       let parentBottom = 0;
       for (const row of rows) {
         const x = row.depth ? 68 : 44;
         const key = `${person.id}-${row.task.id}`;
-        nodes.push({ key, row, x, y, w: width - x, h: TASK, side: 1 });
-        edges.push({ key, d: elbow(row.depth ? 56 : 32, row.depth ? parentBottom : top, x, y + TASK / 2), look: look(row.task) });
+        nodes.push({ key, row, x, y, w: width - x, h: TASK, side: 1, owner: person.id });
+        edges.push({ key, d: elbow(row.depth ? 56 : 32, row.depth ? parentBottom : top, x, y + TASK / 2), look: look(row.task), person: person.id });
         if (!row.depth) parentBottom = y + TASK;
         y += PITCH - 2;
       }
@@ -100,7 +98,7 @@ export function mapLayout(members: Person[], tasks: ProfessorTask[], width: numb
       const p0 = rootW / 2 + gap;
       const t0 = p0 + personW + gap;
       nodes.push({ key: `m-${g.person.id}`, person: g.person, x: at(p0, personW), y: cy - 20, w: personW, h: 40, side });
-      edges.push({ key: `m-${g.person.id}`, d: curve(rootW / 2, midY, p0, cy), look: "trunk" });
+      edges.push({ key: `m-${g.person.id}`, d: curve(rootW / 2, midY, p0, cy), look: "trunk", person: g.person.id });
       people.set(g.person.id, { side, y: cy });
       let parentY = cy;
       g.rows.forEach((row, n) => {
@@ -110,7 +108,7 @@ export function mapLayout(members: Person[], tasks: ProfessorTask[], width: numb
         spots.set(row.task.id, { side, x: edge(t0 + inset), y: ty });
         const stem = edge(t0 + 10);
         edges.push({
-          key: row.task.id, look: look(row.task),
+          key: row.task.id, look: look(row.task), person: g.person.id,
           d: row.depth ? `M${stem} ${parentY + TASK / 2}V${ty - 8}Q${stem} ${ty} ${stem + side * 8} ${ty}H${edge(t0 + inset)}` : curve(p0 + personW, cy, t0, ty),
         });
         if (!row.depth) parentY = ty;
@@ -142,7 +140,7 @@ export function mapLayout(members: Person[], tasks: ProfessorTask[], width: numb
         : `${wave(midX + near, from.y, midX + corner, mid)}L${midX - corner} ${mid}${wave(midX - corner, mid, midX - near, pass)}`;
       d = `M${midX + near} ${from.y}${cross}L${midX - far} ${pass}${wave(midX - far, pass, to.x, to.y + (pass > to.y ? 12 : -12))}`;
     }
-    edges.unshift({ key: `${t.id}+${id}`, look: `${look(t)} shared`, d });
+    edges.unshift({ key: `${t.id}+${id}`, look: `${look(t)} shared`, person: id, d });
   }
   return { nodes, edges, height };
 }

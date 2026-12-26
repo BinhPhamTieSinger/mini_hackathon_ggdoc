@@ -1,7 +1,7 @@
 "use client";
 import { type CSSProperties, type ReactNode, useState } from "react";
-import { FloorPlan } from "@/components/draw/FloorPlan";
-import { HoursBar, hoursLine, Icon, Mark, Note, Pop, Quality, QUALITY, Roll, STATE, Tag, TaskMark, usePhone } from "@/components/kit";
+import { WhoDidWhat } from "@/components/draw/WhoDidWhat";
+import { HoursBar, hoursLine, Icon, Note, Pop, Quality, QUALITY, Roll, Tag, TaskMark, usePhone } from "@/components/kit";
 import type { Ctx } from "@/components/project/ctx";
 import { GroupSettings } from "@/components/project/GroupSettings";
 import { HandOver } from "@/components/project/HandOver";
@@ -11,10 +11,8 @@ import { TaskPanel } from "@/components/project/TaskPanel";
 import { SharedBy } from "@/components/views/TaskDetails";
 import { TaskPop, useTaskPop, Views } from "@/components/views/Views";
 import { daysBetween, hoursText, names, shortDate, stamp } from "@/lib/client";
-import type { Kind } from "@/lib/layout";
 import { Word, word } from "@/lib/people";
 import { checksNeeded, isOn, isOverdue, isTardy, sharesOf, thinness, today } from "@/lib/rules";
-import { line } from "@/lib/sketch";
 import type { Task } from "@/lib/types";
 import css from "./tick.module.css";
 
@@ -53,8 +51,8 @@ export default function Tick(ctx: Ctx) {
       </div>
       {voting && <Note icon="alert">Your group is voting for a new leader. <button type="button" className="link hit" onClick={() => ctx.go("tick", "settings")}>See the vote</button></Note>}
       <Views
-        members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline} me={p.me.id}
-        tabs={["work", "map", "timeline", "activity", "history", "list"]} view={view} onView={(v) => { setJust(null); ctx.go("tick", v); }}
+        name={p.name} members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline}
+        tabs={["work", "activity", "history", "map", "timeline"]} view={view} onView={(v) => { setJust(null); ctx.go("tick", v); }}
         work={<Work {...ctx} just={just} onDone={setJust} />}
         tools={(
           <>
@@ -172,11 +170,15 @@ function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: D
     </article>
   );
 
-  // One solid button on the page. On a phone the check comes first, on a computer your own next task.
-  const checkFirst = check.length > 0 && (phone || !next);
-  const nextBlock = next && (family
-    ? <Steps {...ctx} next={next} family={family} primary={!checkFirst} pick={pick} onDone={did} />
-    : phone ? card(next, 0, { primary: !checkFirst }) : <Block title="Your next task">{card(next, 0, { primary: !checkFirst })}</Block>);
+  const row = (t: Task) => <Row key={t.id} {...ctx} task={t} phone={phone} pick={pick} onDone={did} />;
+  // One solid button on the page: your next task, or a check when you have nothing left to do.
+  // The tasks after it wait right below. When you hand one in, the first of them moves up.
+  const nextBlock = next && (
+    <Block title="Your next task">
+      {family ? <Steps {...ctx} next={next} family={family} pick={pick} onDone={did} /> : card(next, 0, { primary: true })}
+      {rest.length > 0 && <ul className={css.rows} aria-label="Then">{rest.map(row)}</ul>}
+    </Block>
+  );
   const recentBlock = recent && (
     <Block title={just!.kind === "confirmed" ? "You just confirmed" : `Your note to ${nameOf(recent.owner_id)}`}>
       <article className={`card stack${just!.kind === "returned" ? " late" : ""}`}>
@@ -188,7 +190,7 @@ function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: D
     </Block>
   );
   const waitingBlock = waiting.length > 0 && <Block title="Your proof"><div className={css.cards}>{waiting.map((t, i) => card(t, i))}</div></Block>;
-  const checkBlock = check.length > 0 && <Block title="Waiting for your check" i={1}><div className={css.cards}>{check.map((t, i) => card(t, i, { primary: checkFirst && i === 0 }))}</div></Block>;
+  const checkBlock = check.length > 0 && <Block title="Waiting for your check" i={1}><div className={css.cards}>{check.map((t, i) => card(t, i, { primary: !next && i === 0 }))}</div></Block>;
   const newBlock = asked.length > 0 && (
     <Block title="New for you" i={2}>
       <div className={css.cards}>{asked.map((t, i) => card(t, i, { about: <p className="small">{t.pending ? `${adderOf(p, t, nameOf)} added this after everyone agreed. It` : "This request came after everyone agreed. It"} only counts if you say yes.</p> }))}</div>
@@ -208,24 +210,22 @@ function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: D
       </div>
     </Block>
   );
-  const row = (t: Task) => <Row key={t.id} {...ctx} task={t} phone={phone} pick={pick} onDone={did} />;
   const empty = !mine.length && <p className={`muted ${css.empty}`}>No tasks yet. {p.me.is_leader ? "You can add one on the map." : "The leader can add one, and it counts once you agree."}</p>;
   // Never points at a task that is gone.
   const pop = <TaskPop open={open && p.tasks.some((t) => t.id === open.id) ? open : null} close={close} tasks={p.tasks}>{(t) => <TaskPanel {...ctx} id={t.id} close={close} onDone={did} />}</TaskPop>;
 
+  const doneBlock = confirmed.length > 0 && <Block title="Your confirmed tasks" i={3}><ul className={css.rows}>{confirmed.map(row)}</ul></Block>;
+
   if (phone) return (
     <div className={css.work}>
       {recentBlock}
+      {nextBlock}
+      {newBlock}
       {waitingBlock}
       {checkBlock}
-      {newBlock}
       {looseBlock}
-      <Block title="Your tasks" i={3}>
-        {mine.length > 0 && <div className="stack" style={{ gap: 6 }}><HoursBar tasks={sharesOf(p.tasks, me)} person={colorOf(me)} /><p className="small">{hoursLine(sharesOf(p.tasks, me))}</p></div>}
-        {empty}
-        {nextBlock}
-        <ul className={css.rows}>{[...rest, ...confirmed].map(row)}</ul>
-      </Block>
+      {mine.length > 0 ? <Block title="Your hours" i={3}><HoursBar tasks={sharesOf(p.tasks, me)} person={colorOf(me)} /><p className="small">{hoursLine(sharesOf(p.tasks, me))}</p></Block> : <Block title="Your tasks">{empty}</Block>}
+      {doneBlock}
       {pop}
     </div>
   );
@@ -235,21 +235,17 @@ function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: D
       {family && nextBlock}
       <div className={css.columns}>
         <div className={css.column}>
-          {!family && nextBlock}
           {recentBlock}
+          {!family && nextBlock}
           {waitingBlock}
-          {checkBlock}
-          {rest.length > 0 && <Block title="After that" i={2}><ul className={css.rows}>{rest.map(row)}</ul></Block>}
-          {confirmed.length > 0 && <Block title="Your confirmed tasks" i={3}><ul className={css.rows}>{confirmed.map(row)}</ul></Block>}
+          {doneBlock}
           {!mine.length && <Block title="Your tasks">{empty}</Block>}
         </div>
         <div className={css.column}>
-          <div>
-            <FloorPlan members={p.members} tasks={p.tasks} look="progress" size="small" selected={open?.id} onPick={pick} />
-            <Key arrow={asked.length > 0} tardy={p.tasks.some((t) => t.status !== "todo" && isTardy(t))} />
-          </div>
           {newBlock}
+          {checkBlock}
           {looseBlock}
+          <Block title="Who did what" i={2}><WhoDidWhat members={p.members} tasks={p.tasks} onPick={pick} /></Block>
         </div>
       </div>
       {pop}
@@ -259,26 +255,6 @@ function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: D
 
 const adderOf = (p: Ctx["p"], t: Task, nameOf: Ctx["nameOf"]) =>
   [...p.events].reverse().find((e) => e.type === "added" && e.task_id === t.id)?.by_name ?? nameOf(p.members.find((m) => m.is_leader)?.id);
-
-const KINDS: Kind[] = ["done", "submitted", "todo", "late", "new"];
-function Key({ arrow, tardy }: { arrow: boolean; tardy: boolean }) {
-  return (
-    <div className={css.legend}>
-      {arrow && (
-        <svg className={css.arrow} width="40" height="72" viewBox="0 0 40 72" fill="none" stroke="var(--line-pencil)" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-          <path d="M12 3C2 22 6 44 30 66" /><path d={line(30, 66, 18, 64, { seed: 4, over: 0 })} /><path d={line(30, 66, 28, 54, { seed: 5, over: 0 })} />
-        </svg>
-      )}
-      <div className={css.hint}>
-        <ul className={css.key} aria-label="What the patterns mean">
-          {KINDS.map((k) => <li key={k}><Mark kind={k} label="" />{STATE[k]}</li>)}
-          {tardy && <li><Mark kind="done" tardy label="" />Handed in late</li>}
-        </ul>
-        <p className="muted">Pick a task to see its proof and who checked it.</p>
-      </div>
-    </div>
-  );
-}
 
 function dueIn(t: Task): string {
   const now = today(), n = daysBetween(now, t.due_date);
@@ -319,7 +295,7 @@ function familyOf(tasks: Task[], t: Task, me: string): Task[] | null {
   return steps.length && steps.length <= 5 && all.every((x) => isOn(x, me) && !x.pending) ? all : null;
 }
 
-function Steps({ next, family, primary, pick, onDone, ...ctx }: Ctx & { next: Task; family: Task[]; primary: boolean; pick: (id: string, from: Element) => void; onDone: (d: Done) => void }) {
+function Steps({ next, family, pick, onDone, ...ctx }: Ctx & { next: Task; family: Task[]; pick: (id: string, from: Element) => void; onDone: (d: Done) => void }) {
   const { p, nameOf, colorOf } = ctx;
   const main = family.at(-1)!;
   const total = hoursText(sum(family));
@@ -327,7 +303,7 @@ function Steps({ next, family, primary, pick, onDone, ...ctx }: Ctx & { next: Ta
   const s = standing(next);
   return (
     <section className={`card ${css.steps}${isOverdue(next) || next.review_note ? " late" : ""} enter`}>
-      <h2><OpenTask task={main} onPick={pick} /></h2>
+      <h3 className="heading"><OpenTask task={main} onPick={pick} /></h3>
       <div className={css.facts}>
         <div className="stack" style={{ gap: 6 }}>
           <p className="row" style={{ gap: 8 }}><TaskMark task={next} person={colorOf(next.owner_id)} /><b className={s.red ? "red" : undefined}>{s.text}</b></p>
@@ -355,7 +331,7 @@ function Steps({ next, family, primary, pick, onDone, ...ctx }: Ctx & { next: Ta
       <div className="stack">
         <p>Next: <b>{next.title}</b></p>
         {/* The key drops a half-filled form when someone else finishes this step first, so it can't end up on the next one. */}
-        <TaskActions key={next.id} {...ctx} task={next} primary={primary} onDone={onDone} />
+        <TaskActions key={next.id} {...ctx} task={next} primary onDone={onDone} />
       </div>
       {byAI && <p className="small muted">AI suggested {byAI.count === 1 ? "this step" : `these ${word(byAI.count ?? family.length - 1)} steps`}. It can be wrong.</p>}
     </section>

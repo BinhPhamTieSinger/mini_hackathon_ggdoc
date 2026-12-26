@@ -6,16 +6,16 @@ import type { Person } from "@/lib/layout";
 import { isTardy } from "@/lib/rules";
 import type { HistoryEvent, ProfessorTask } from "@/lib/types";
 import { DayGrid } from "../draw/DayGrid";
-import { FloorPlan, type PickTask } from "../draw/FloorPlan";
 import { HistoryTree } from "../draw/HistoryTree";
+import { type PickTask, TaskMap } from "../draw/TaskMap";
 import { Timeline } from "../draw/Timeline";
 import { WhoDidWhat } from "../draw/WhoDidWhat";
 import { TaskCard } from "./TaskDetails";
-import { TaskList } from "./TaskList";
 import css from "./views.module.css";
 
-export type ViewTab = "work" | "map" | "timeline" | "activity" | "history" | "list";
+export type ViewTab = "work" | "activity" | "history" | "map" | "timeline";
 export type ViewsProps = {
+  name: string;
   members: Person[]; tasks: ProfessorTask[]; events: HistoryEvent[]; created_at: string; deadline: string;
   /** In order. The first one shows when `view` is null or unknown. */
   tabs: ViewTab[];
@@ -28,18 +28,15 @@ export type ViewsProps = {
   mapTools?: ReactNode;
   /** What opens when a task is picked. Defaults to a read-only card. */
   detail?: (id: string, close: () => void) => ReactNode;
-  /** Your own member ID. Your tasks come first in the list. */
-  me?: string;
 };
 
-const TABS: Record<ViewTab, string> = { work: "Your work", map: "Map", timeline: "Timeline", activity: "Activity", history: "History", list: "List" };
+const TABS: Record<ViewTab, string> = { work: "Your work", map: "Map", timeline: "Timeline", activity: "Contributions", history: "History" };
 const LEADS: Record<ViewTab, string> = {
   work: "",
-  map: "Each person has a room. More floor space means more hours. Pick any task to open it.",
+  map: "One branch per person, with their confirmed and agreed hours. Pick any task to open it.",
   timeline: "Each bar runs from the start date through the due date. Thinner bars show subtasks.",
-  activity: "One row per person, one square per day. More lines mean more confirmed hours on the day proof was added.",
+  activity: "Hours are estimates the group agreed on. A teammate or AI checks each task, and nobody confirms their own work.",
   history: "Each branch starts when someone adds proof, and joins the group's line again when a teammate confirms it.",
-  list: "Every task, with its proof and who checked it.",
 };
 
 type Opened = { id: string; from: Element } | null;
@@ -60,7 +57,7 @@ export function TaskPop({ open, close, tasks, children }: { open: Opened; close:
 }
 
 /** One project, seen several ways. */
-export function Views({ members, tasks, events, created_at, deadline, tabs, view, onView, work, tools, mapTools, detail, me }: ViewsProps) {
+export function Views({ name, members, tasks, events, created_at, deadline, tabs, view, onView, work, tools, mapTools, detail }: ViewsProps) {
   const tab = tabs.find((t) => t === view) ?? tabs[0];
   const { open, pick, close } = useTaskPop();
   const id = useId();
@@ -102,21 +99,20 @@ export function Views({ members, tasks, events, created_at, deadline, tabs, view
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} className={`${css.panel}${still ? " still" : ""}`}>
         {tab === "work" && work}
         {LEADS[tab] && <p className={`muted ${css.lead}`}>{LEADS[tab]}</p>}
-        {tab === "map" && <FloorPlan members={members} tasks={tasks} look="progress" selected={selected} onPick={pick} />}
+        {tab === "map" && <TaskMap name={name} members={members} tasks={tasks} selected={selected} onPick={pick} />}
         {tab === "timeline" && <Timeline members={members} tasks={tasks} from={from} to={deadline} selected={selected} onPick={pick} />}
         {(tab === "map" || tab === "timeline") && <StatusKey tasks={tasks} />}
         {tab === "activity" && (
           <>
-            <DayGrid members={members} tasks={tasks} from={from} to={deadline} />
+            <WhoDidWhat members={members} tasks={tasks} onPick={pick} />
             <div className={css.who}>
-              <h2>Who did what</h2>
-              <p className="muted prose">Hours are estimates. The group agreed on the original plan, and owners agree to any extra work. A teammate or AI checks each task. Owners can&apos;t confirm their own work.</p>
-              <WhoDidWhat members={members} tasks={tasks} onPick={pick} />
+              <h2>Day by day</h2>
+              <p className="muted prose">More lines mean more confirmed hours on the day proof was added.</p>
+              <DayGrid members={members} tasks={tasks} from={from} to={deadline} />
             </div>
           </>
         )}
         {tab === "history" && <HistoryTree members={members} events={events} tasks={tasks} onPick={pick} />}
-        {tab === "list" && <TaskList members={members} tasks={tasks} events={events} onPick={pick} me={me} />}
       </div>
       <TaskPop open={open} close={close} tasks={tasks}>
         {(task) => (detail ? detail(task.id, close) : <TaskCard task={task} tasks={tasks} members={members} />)}

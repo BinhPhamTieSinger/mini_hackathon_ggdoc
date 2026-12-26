@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Page } from "@/components/shell/Shell";
-import { People } from "@/components/home/Towers";
+import { People } from "@/components/home/People";
 import css from "@/components/home/home.module.css";
 
 export const metadata: Metadata = { title: "How it works" };
@@ -33,7 +33,7 @@ const steps: Part[] = [
       ["Need a hand", "Ask someone to take over or share a task. When they agree, the hours move with it. The reason stays on record."],
       ["Missed the due date", "You can still hand in the work. It counts, and everyone can see it was late."],
       ["Thin proof", "Splitty compares the proof with the hours. If it’s thin, two teammates write what they checked. In a group of two, one check is enough."],
-      ["AI sees a gap", "The task gets a flag. Its owner can reply or hand in new work, and a teammate decides."],
+      ["AI sees a gap", "The task gets a flag. Its owner can hand in new work, and a teammate decides."],
       ["Photo or private link", "AI can’t read these. The task needs review until a teammate opens the proof."],
       ["Fixes needed", "A teammate can send work back with a reason, even if AI confirmed it. The owner adds new proof."],
       ["Leader missing", "The group votes for a new leader. More than half have to agree, including the new leader."],

@@ -6,7 +6,6 @@ import { LIMITS } from "@/lib/rules";
 import { Word } from "@/lib/people";
 import { StrengthsForm } from "../StrengthsForm";
 import { CopyButton, ErrorNote, Pop, QR, Tag, useRun } from "../kit";
-import { FloorPlan } from "../draw/FloorPlan";
 import { useJoinUrl } from "./Create";
 import css from "./start.module.css";
 
@@ -33,8 +32,8 @@ function Answers({ p, act, editing, setEditing }: Pick<Ctx, "p" | "act"> & { edi
 
 function People({ p, act, colorOf }: Pick<Ctx, "p" | "act" | "colorOf">) {
   const { run, busy, error, clear } = useRun();
-  return <details>
-    <summary>Group members</summary>
+  return <section className="card">
+    <h2>Your group</h2>
     <ul>{p.members.map(m => <li key={m.id} className="row between" style={{ minHeight: 48 }}>
       <span><Tag person={colorOf(m.id)}>{m.name}</Tag>{m.id === p.me.id && " (you)"}{m.is_leader && ", leader"}</span>
       <span className="small">{p.status === "reviewing" ? m.accepted ? "Accepted" : "Not accepted yet" : m.answered ? "Answered" : "No answers yet"}</span>
@@ -46,7 +45,7 @@ function People({ p, act, colorOf }: Pick<Ctx, "p" | "act" | "colorOf">) {
         </>}
       </Pop>}
     </li>)}</ul>
-  </details>;
+  </section>;
 }
 
 export default function Join({ p, act, go, view, colorOf }: Ctx) {
@@ -64,11 +63,10 @@ export default function Join({ p, act, go, view, colorOf }: Ctx) {
   return <div className="stack enter-each">
     <div className={css.head}>
       <h1>{count === 1 ? "Just you so far" : canJoin ? `${Word(count)} of you so far` : `${Word(count)} of you in the group`}</h1>
-      <p className="lead">{locked ? "Everyone has accepted the plan. Your answers are now locked." : "Everyone gets a room of the same size. What you’re good at decides which tasks go into it, not how many hours."}</p>
+      <p className="lead">{locked ? "Everyone has accepted the plan. Your answers are now locked." : "AI matches tasks to what each of you is good at. That decides which tasks you get, not how many hours."}</p>
     </div>
     <div className={css.columns}>
       <div className="stack">
-        <FloorPlan members={p.members} tasks={[]} look="rooms" size="small" notes={Object.fromEntries(p.members.map(m => [m.id, m.answered ? "Answered" : "No answers yet"]))} extraRoom={canJoin ? "A room of the same size" : undefined} />
         <People p={p} act={act} colorOf={colorOf} />
       </div>
       <div className="stack">

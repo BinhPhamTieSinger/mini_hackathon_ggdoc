@@ -26,7 +26,6 @@ function Door() {
     <path d="M129 81L160 94L160 157L129 163ZM129 179L160 175L160 261L129 272Z" stroke="var(--on-ink)" />
     <circle cx="163" cy="168" r="3" fill="var(--light)" />
     <g transform="translate(56 300) scale(2.3)" strokeWidth=".7"><path d={tree.trunk} /><path d={tree.leaf} fill="var(--leaf)" stroke="none" /><path d={tree.lines} /></g>
-    {[1,2,3,4].map((n,i) => <rect key={n} x={177+i%2*27} y={110+Math.floor(i/2)*25} width="27" height="25" data-person={n} fill="var(--person)" />)}
   </svg>;
 }
 
