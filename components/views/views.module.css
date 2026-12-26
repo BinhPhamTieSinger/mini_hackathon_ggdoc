@@ -7,15 +7,6 @@
 .panel > * { min-width: 0; }
 .who { display: grid; gap: 10px; margin-top: 20px; }
 .who > * { min-width: 0; }
-.key { display: flex; flex-wrap: wrap; gap: 10px 24px; font-size: 13px; line-height: 18px; }
-.key li { display: flex; align-items: center; gap: 6px; }
-/* The key belongs to nobody, so it uses a neutral blue. */
-.key svg[data-person] { --person: var(--shade); --person-pale: var(--paper); }
-@media (max-width: 719px) {
-  /* On a phone the drawing comes first and the explanation follows it. */
-  .lead { order: 3; font-size: 13px; line-height: 18px; }
-  .key { gap: 8px 16px; }
-}
 
 /* A task, opened */
 .card { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 20px 32px; align-items: start; }

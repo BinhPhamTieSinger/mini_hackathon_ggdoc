@@ -7,9 +7,9 @@ import css from "./shell.module.css";
 type Shape = "tower" | "phone" | "wide";
 /** Where the sun stands during each part. The day starts at Create and ends with the moon at Professor. */
 const SUN: Record<Shape, Record<Part, [number, number]>> = {
-  tower: { create: [345, 403], join: [350, 261], divide: [338, 127], agree: [290, 42], tick: [14, 236], professor: [330, 52] },
-  phone: { create: [228, 47], join: [220, 31], divide: [204, 21], agree: [185, 17], tick: [154, 31], professor: [190, 26] },
-  wide: { create: [780, 90], join: [780, 80], divide: [780, 60], agree: [780, 50], tick: [780, 60], professor: [780, 60] },
+  tower: { create: [345, 403], join: [350, 261], divide: [338, 127], agree: [290, 42], work: [14, 236], professor: [330, 52] },
+  phone: { create: [228, 47], join: [220, 31], divide: [204, 21], agree: [185, 17], work: [154, 31], professor: [190, 26] },
+  wide: { create: [780, 90], join: [780, 80], divide: [780, 60], agree: [780, 50], work: [780, 60], professor: [780, 60] },
 };
 const SHAPE: Record<Shape, string> = { tower: css.atTower, phone: css.atPhone, wide: css.atWide };
 const DISC = "M0.4 -18.4C10.6 -18.2 18.6 -10 18.4 0.4C18.3 10.4 10.2 18.6 -0.2 18.5C-10.4 18.4 -18.5 10.2 -18.4 -0.2C-18.3 -10.5 -10 -18.6 0.6 -18.3";

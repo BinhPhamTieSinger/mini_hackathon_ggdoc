@@ -12,12 +12,12 @@ type Spot = [plant: Plant, x: number, y: number, scale: number];
 const LAYOUT: Record<Size, { w: number; h: number; ground: number; figure: [number, number]; boxes: Record<Part, [number, number, number, number]>; window: [number, number, number, number]; plants: Partial<Record<Part | "ground", Spot[]>> }> = {
   side: {
     w: 290, h: 418, ground: 405, figure: [274, 404], window: [132, 26, 66, 46],
-    boxes: { create: [0, 3, 188, 71], join: [44, 61, 218, 79], divide: [10, 127, 164, 67], agree: [0, 181, 246, 91], tick: [58, 259, 194, 73], professor: [22, 319, 232, 85] },
+    boxes: { create: [0, 3, 188, 71], join: [44, 61, 218, 79], divide: [10, 127, 164, 67], agree: [0, 181, 246, 91], work: [58, 259, 194, 73], professor: [22, 319, 232, 85] },
     plants: { ground: [["cypress", 4, 405, 1]], professor: [["pine", 38, 329, 1]], agree: [["bush", 188, 192.5, 1], ["tree", 212, 190, 1]], divide: [["bush", 27, 137.8, 1.13]], join: [["bush", 208, 72.4, 1], ["tree", 230, 71, 0.83]], create: [["bush", 122, 13.8, 1.21], ["sapling", 150, 12, 1]] },
   },
   phone: {
     w: 358, h: 536, ground: 521, figure: [353, 520], window: [214, 24, 74, 71],
-    boxes: { create: [0, 3, 250, 89], join: [56, 79, 294, 97], divide: [12, 163, 254, 89], agree: [0, 239, 344, 109], tick: [80, 335, 266, 93], professor: [26, 415, 318, 105] },
+    boxes: { create: [0, 3, 250, 89], join: [56, 79, 294, 97], divide: [12, 163, 254, 89], agree: [0, 239, 344, 109], work: [80, 335, 266, 93], professor: [26, 415, 318, 105] },
     plants: { ground: [["cypress", 6, 521, 1.09]], professor: [["pine", 52, 425, 1.18]], agree: [["bush", 284, 250.6, 1.17], ["tree", 312, 248, 1.12]], divide: [["bush", 33, 173.9, 1.34]], join: [["bush", 278, 90.5, 1.18], ["tree", 308, 88.5, 1]], create: [["bush", 170, 13.9, 1.41], ["sapling", 206, 12, 1.09]] },
   },
 };

@@ -40,7 +40,7 @@
 
   /* The sky over the tower, one color per part */
   --sky-create: #ffc3d5; --sky-join: #ffd2a8; --sky-divide: #c3e8ff;
-  --sky-agree: #a3cfff; --sky-tick: #ffc384; --sky-professor: #cfbcff;
+  --sky-agree: #a3cfff; --sky-work: #ffc384; --sky-professor: #cfbcff;
   --leaf: #63cf86; --leaf-deep: #23824f; --light: #ffd45a; --shade: #c9d6ff;
 
   --lifted: 0 1px 2px rgb(29 32 37 / .08), 0 8px 28px rgb(29 32 37 / .16);
@@ -92,7 +92,7 @@
   --p7: #7a6614; --p7-pale: #3c4b4b; --p7-deep: #e3cb62;
 
   --sky-create: #4b3d69; --sky-join: #5c4756; --sky-divide: #1f5f86;
-  --sky-agree: #1e5591; --sky-tick: #70503f; --sky-professor: #443f86;
+  --sky-agree: #1e5591; --sky-work: #70503f; --sky-professor: #443f86;
   --leaf: #3c8f66; --leaf-deep: #8fe0ae; --light: #ffdc83; --shade: #2b5c90;
 
   --lifted: 0 1px 2px rgb(0 0 0 / .3), 0 10px 32px rgb(0 0 0 / .42);

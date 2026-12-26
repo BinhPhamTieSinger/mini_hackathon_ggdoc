@@ -124,18 +124,3 @@ export function SplitTask({ p, act, task: t, close }: Ctx & { task: Task; close:
     </div>
   );
 }
-
-/** Keeps one person who never answers from blocking everyone else. */
-export function RemoveMember({ act, member, close }: Ctx & { member: { id: string; name: string }; close: () => void }) {
-  const { run, busy, error } = useRun();
-  return (
-    <div className="stack">
-      <p>Tasks that only {member.name} has go back to the list without an owner, and everyone accepts the new plan again.</p>
-      <ErrorNote message={error} />
-      <div className="pop-end">
-        <button type="button" className="btn primary" disabled={busy} aria-busy={busy} onClick={() => run(async () => { await act({ action: "remove_member", member_id: member.id }); close(); })}>Remove</button>
-        <button type="button" className="btn" onClick={close}>Keep</button>
-      </div>
-    </div>
-  );
-}

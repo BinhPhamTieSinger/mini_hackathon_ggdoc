@@ -1,70 +1,52 @@
 "use client";
 import { type CSSProperties, type ReactNode, useState } from "react";
-import { WhoDidWhat } from "@/components/draw/WhoDidWhat";
-import { HoursBar, hoursLine, Icon, Note, Pop, Quality, QUALITY, Roll, Tag, TaskMark, usePhone } from "@/components/kit";
+import { Icon, Note, Pop, Quality, Roll, TaskMark, usePhone } from "@/components/kit";
 import type { Ctx } from "@/components/project/ctx";
 import { GroupSettings } from "@/components/project/GroupSettings";
-import { HandOver } from "@/components/project/HandOver";
-import { CardProof, type Done, dueText, OpenTask, standing, TaskActions, TaskHead, WorkLink } from "@/components/project/TaskActions";
+import { CardProof, type Done, dueText, OpenTask, standing, TaskActions, TaskHead } from "@/components/project/TaskActions";
 import { TaskForm } from "@/components/project/TaskForm";
 import { TaskPanel } from "@/components/project/TaskPanel";
-import { SharedBy } from "@/components/views/TaskDetails";
 import { TaskPop, useTaskPop, Views } from "@/components/views/Views";
-import { daysBetween, hoursText, names, shortDate, stamp } from "@/lib/client";
+import { daysBetween, hoursText, names, stamp } from "@/lib/client";
 import { Word, word } from "@/lib/people";
-import { checksNeeded, isOn, isOverdue, isTardy, sharesOf, thinness, today } from "@/lib/rules";
+import { checksNeeded, isOn, isOverdue, sharesOf, thinness, today } from "@/lib/rules";
 import type { Task } from "@/lib/types";
-import css from "./tick.module.css";
+import css from "./work.module.css";
 
 const sum = (list: { estimated_hours: number }[]) => list.reduce((a, t) => a + t.estimated_hours, 0);
 const byDate = (a: Task, b: Task) => a.due_date.localeCompare(b.due_date) || Number(!!b.parent_id) - Number(!!a.parent_id) || a.start_date.localeCompare(b.start_date);
 
 /** The part where the group does the work and checks it. */
-export default function Tick(ctx: Ctx) {
-  const { p, view } = ctx;
+export default function Work(ctx: Ctx) {
+  const { p, view, go } = ctx;
   // What you just did, until you do something else or look elsewhere.
   const [just, setJust] = useState<Done | null>(null);
   const done = p.tasks.filter((t) => t.status === "done").length;
-  const lead = p.members.find((m) => m.is_leader);
 
-  if (view === "settings" || view === "handover") {
-    const settings = view === "settings";
-    return (
-      <div className={css.tick}>
-        <div className={css.top}>
-          <h1>{settings ? "Your group and access" : "Hand over or share"}</h1>
-          <p className="lead">{!settings ? "Choose who to ask. Nothing changes until they agree." : p.me.is_leader ? "You can add tasks, move work and change the deadline." : `${lead?.name ?? "The leader"} can add tasks, move work and change the deadline.`}</p>
-          <button type="button" className={`btn quiet ${css.back}`} onClick={() => ctx.go("tick", "work")}><Icon name="back" />Your work</button>
-        </div>
-        {settings ? <GroupSettings {...ctx} /> : <HandOver {...ctx} onDone={setJust} />}
+  if (view === "settings") return (
+    <div className={css.page}>
+      <div className={css.top}>
+        <h1>Settings</h1>
+        <button type="button" className={`btn quiet ${css.back}`} onClick={() => go("work")}><Icon name="back" />Your work</button>
       </div>
-    );
-  }
+      <GroupSettings {...ctx} />
+    </div>
+  );
 
-  const own = !view || view === "work";
+  const own = !view || !["activity", "history"].includes(view);
   const voting = p.leader_votes.length > 0 && !p.leader_votes.some((v) => v.by === p.me.id);
   return (
-    <div className={css.tick}>
+    <div className={css.page}>
       <div className={css.top}>
         <h1>{p.tasks.length ? <><Roll>{done}</Roll> of <Roll>{p.tasks.length}</Roll> {p.tasks.length === 1 ? "task" : "tasks"} confirmed</> : "No tasks yet"}</h1>
-        <p className="lead" aria-live="polite">{(own && just && afterwards(ctx, just)) || (own ? yourLine(ctx) : groupLine(ctx))}</p>
+        {own && <p className="lead" aria-live="polite">{(just && afterwards(ctx, just)) || yourLine(ctx)}</p>}
       </div>
-      {voting && <Note icon="alert">Your group is voting for a new leader. <button type="button" className="link hit" onClick={() => ctx.go("tick", "settings")}>See the vote</button></Note>}
+      {voting && <Note icon="alert">Your group is voting for a new leader. <button type="button" className="link hit" onClick={() => go("work", "settings")}>See the vote</button></Note>}
       <Views
-        name={p.name} members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline}
-        tabs={["work", "activity", "history", "map", "timeline"]} view={view} onView={(v) => { setJust(null); ctx.go("tick", v); }}
-        work={<Work {...ctx} just={just} onDone={setJust} />}
-        tools={(
-          <>
-            <button type="button" className="btn quiet" onClick={() => ctx.go("tick", "handover")}>Hand over or share</button>
-            <button type="button" className="btn quiet" onClick={() => ctx.go("tick", "settings")}>Group settings</button>
-          </>
-        )}
-        mapTools={p.me.is_leader && (
-          <Pop title="New task" align="end" trigger={<button type="button" className="btn"><Icon name="plus" />Add a task</button>}>
-            {(close) => <TaskForm {...ctx} close={close} />}
-          </Pop>
-        )}
+        members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline}
+        tabs={["work", "activity", "history"]} view={view} onView={(v) => { setJust(null); go("work", v); }}
+        work={<Mine {...ctx} just={just} onDone={setJust} />}
+        tools={<button type="button" className="btn quiet" onClick={() => go("work", "settings")}>Settings</button>}
         detail={(id, close) => <TaskPanel {...ctx} id={id} close={close} />}
       />
     </div>
@@ -94,14 +76,6 @@ function yourLine(ctx: Ctx): string {
   if (parts.length) { const s = parts.join(", and "); return `${s[0].toUpperCase()}${s.slice(1)}.`; }
   if (open) return `${Word(open)} of yours ${open === 1 ? "is" : "are"} open. ${daysLeft(p.deadline)}`;
   return p.tasks.length && p.tasks.every((t) => t.status === "done") ? `The whole plan is done. ${daysLeft(p.deadline)}` : `Nothing is waiting for you. ${daysLeft(p.deadline)}`;
-}
-
-function groupLine({ p }: Ctx): string {
-  const wait = p.tasks.filter((t) => t.status === "submitted").length, late = p.tasks.filter((t) => isOverdue(t)).length;
-  const is = (n: number) => (n === 1 ? "is" : "are");
-  const text = wait && late ? `${Word(wait)} ${is(wait)} waiting for a check and ${word(late)} ${is(late)} overdue.`
-    : late ? `${Word(late)} ${is(late)} overdue.` : wait ? `${Word(wait)} ${is(wait)} waiting for a check.` : "Nothing is waiting for a check.";
-  return `${text} ${daysLeft(p.deadline)}`;
 }
 
 /** What your last action changed, or null when it no longer holds. */
@@ -138,7 +112,7 @@ const Block = ({ title, i = 0, children }: { title: string; i?: number; children
   <section className={`${css.block} enter`} style={{ "--i": i } as CSSProperties}><h2>{title}</h2>{children}</section>
 );
 
-function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: Done) => void }) {
+function Mine({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: Done) => void }) {
   const { p, nameOf, colorOf } = ctx;
   const phone = usePhone();
   const { open, pick, close } = useTaskPop();
@@ -154,11 +128,10 @@ function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: D
   const loose = p.tasks.filter((t) => !t.owner_id && (p.me.is_leader || (just?.kind === "declined" && just.id === t.id)));
 
   const next = todo[0];
-  const family = next && familyOf(p.tasks, next, me);
   const last = just && p.tasks.find((t) => t.id === just.id);
   // Shown once more right after you decided, so you can see what became of it.
   const recent = last && ((just.kind === "confirmed" && last.status === "done" && last.confirmed_by === me) || (just.kind === "returned" && last.review_note && last.status === "todo")) ? last : null;
-  const rest = todo.slice(1).filter((t) => !family?.includes(t));
+  const rest = todo.slice(1);
 
   const card = (t: Task, i: number, options: { primary?: boolean; about?: ReactNode } = {}) => (
     <article key={t.id} className={`card stack enter${t.pending || t.offer?.to === me ? " new" : isOverdue(t) || (t.status === "todo" && t.review_note) ? " late" : ""}`} style={{ "--i": i } as CSSProperties}>
@@ -170,12 +143,12 @@ function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: D
     </article>
   );
 
-  const row = (t: Task) => <Row key={t.id} {...ctx} task={t} phone={phone} pick={pick} onDone={did} />;
+  const row = (t: Task) => <Row key={t.id} {...ctx} task={t} pick={pick} onDone={did} />;
   // One solid button on the page: your next task, or a check when you have nothing left to do.
   // The tasks after it wait right below. When you hand one in, the first of them moves up.
   const nextBlock = next && (
     <Block title="Your next task">
-      {family ? <Steps {...ctx} next={next} family={family} pick={pick} onDone={did} /> : card(next, 0, { primary: true })}
+      {card(next, 0, { primary: true })}
       {rest.length > 0 && <ul className={css.rows} aria-label="Then">{rest.map(row)}</ul>}
     </Block>
   );
@@ -189,7 +162,8 @@ function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: D
       {just!.kind === "returned" && <p className="small muted">Your professor can see that you sent it back. Only the group can read your note.</p>}
     </Block>
   );
-  const waitingBlock = waiting.length > 0 && <Block title="Your proof"><div className={css.cards}>{waiting.map((t, i) => card(t, i))}</div></Block>;
+  const handedIn = [...waiting, ...confirmed];
+  const doneBlock = handedIn.length > 0 && <details><summary>Handed in ({handedIn.length})</summary><ul className={css.rows}>{handedIn.map(row)}</ul></details>;
   const checkBlock = check.length > 0 && <Block title="Waiting for your check" i={1}><div className={css.cards}>{check.map((t, i) => card(t, i, { primary: !next && i === 0 }))}</div></Block>;
   const newBlock = asked.length > 0 && (
     <Block title="New for you" i={2}>
@@ -210,44 +184,19 @@ function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: D
       </div>
     </Block>
   );
-  const empty = !mine.length && <p className={`muted ${css.empty}`}>No tasks yet. {p.me.is_leader ? "You can add one on the map." : "The leader can add one, and it counts once you agree."}</p>;
+  const empty = !mine.length && <p className={`muted ${css.empty}`}>No tasks yet. {p.me.is_leader ? "You can add one under Agree." : "The leader can add one, and it counts once you agree."}</p>;
   // Never points at a task that is gone.
   const pop = <TaskPop open={open && p.tasks.some((t) => t.id === open.id) ? open : null} close={close} tasks={p.tasks}>{(t) => <TaskPanel {...ctx} id={t.id} close={close} onDone={did} />}</TaskPop>;
 
-  const doneBlock = confirmed.length > 0 && <Block title="Your confirmed tasks" i={3}><ul className={css.rows}>{confirmed.map(row)}</ul></Block>;
+  const mineBlock = !mine.length && <Block title="Your tasks">{empty}</Block>;
 
-  if (phone) return (
-    <div className={css.work}>
-      {recentBlock}
-      {nextBlock}
-      {newBlock}
-      {waitingBlock}
-      {checkBlock}
-      {looseBlock}
-      {mine.length > 0 ? <Block title="Your hours" i={3}><HoursBar tasks={sharesOf(p.tasks, me)} person={colorOf(me)} /><p className="small">{hoursLine(sharesOf(p.tasks, me))}</p></Block> : <Block title="Your tasks">{empty}</Block>}
-      {doneBlock}
-      {pop}
-    </div>
-  );
+  if (phone) return <div className={css.work}>{recentBlock}{nextBlock}{newBlock}{checkBlock}{looseBlock}{mineBlock}{doneBlock}{pop}</div>;
 
+  const others = newBlock || checkBlock || looseBlock;
   return (
-    <div className={css.work}>
-      {family && nextBlock}
-      <div className={css.columns}>
-        <div className={css.column}>
-          {recentBlock}
-          {!family && nextBlock}
-          {waitingBlock}
-          {doneBlock}
-          {!mine.length && <Block title="Your tasks">{empty}</Block>}
-        </div>
-        <div className={css.column}>
-          {newBlock}
-          {checkBlock}
-          {looseBlock}
-          <Block title="Who did what" i={2}><WhoDidWhat members={p.members} tasks={p.tasks} onPick={pick} /></Block>
-        </div>
-      </div>
+    <div className={`${css.work} ${others ? css.columns : css.single}`}>
+      <div className={css.column}>{recentBlock}{nextBlock}{mineBlock}{doneBlock}</div>
+      {others && <div className={css.column}>{newBlock}{checkBlock}{looseBlock}</div>}
       {pop}
     </div>
   );
@@ -256,84 +205,20 @@ function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: D
 const adderOf = (p: Ctx["p"], t: Task, nameOf: Ctx["nameOf"]) =>
   [...p.events].reverse().find((e) => e.type === "added" && e.task_id === t.id)?.by_name ?? nameOf(p.members.find((m) => m.is_leader)?.id);
 
-function dueIn(t: Task): string {
-  const now = today(), n = daysBetween(now, t.due_date);
-  if (t.start_date > now) return `Starts ${shortDate(t.start_date)}`;
-  return n <= 0 ? "Due today" : n === 1 ? "Due tomorrow" : `Due in ${word(n)} days`;
-}
-
-/** A task that needs less room: later work, or work that is confirmed. */
-function Row({ task: t, phone, pick, onDone, ...ctx }: Ctx & { task: Task; phone: boolean; pick: (id: string, from: Element) => void; onDone: (d: Done) => void }) {
+/** One line for a task that needs less room: later work, or work you handed in. */
+function Row({ task: t, pick, onDone, ...ctx }: Ctx & { task: Task; pick: (id: string, from: Element) => void; onDone: (d: Done) => void }) {
   const { nameOf, colorOf } = ctx;
   const s = standing(t);
-  const done = t.status === "done";
   return (
     <li className="enter">
       <TaskMark task={t} person={colorOf(t.owner_id)} />
       <div className={css.row}>
         <h3><OpenTask task={t} onPick={pick} /></h3>
-        <p className="small muted">{hoursText(t.estimated_hours)}, {dueText(t)}</p>
-        <SharedBy task={t} nameOf={nameOf} />
-        {phone && done && <WorkLink task={t} small />}
-        {done
-          ? <p className={`${css.rated} small`}>{t.quality && <Quality value={t.quality} />}<b>{t.quality ? `${QUALITY[t.quality]} proof` : "Confirmed"}</b><span className="muted">{nameOf(t.confirmed_by)}{t.confirmed_at && `, ${stamp(t.confirmed_at)}`}{isTardy(t) && ", handed in late"}</span></p>
-          : <p className="small"><b className={s.red ? "red" : undefined}>{s.text}</b>{!isOverdue(t) && <span className="muted"> {dueIn(t)}</span>}</p>}
-        {t.offer && <p className="small muted">{nameOf(t.offer.to)} was asked to {t.offer.kind === "join" ? "share this" : "take this over"}.</p>}
+        {t.status === "done"
+          ? <p className={`${css.rated} small muted`}>{t.quality && <Quality value={t.quality} />}Confirmed by {nameOf(t.confirmed_by)}</p>
+          : <p className={`small ${s.red ? "red" : "muted"}`}>{t.status === "submitted" || s.red ? s.text : `${hoursText(t.estimated_hours)}, ${dueText(t)}`}</p>}
       </div>
-      {!done && <TaskActions {...ctx} task={t} brief primary={false} onDone={onDone} />}
+      {t.status === "todo" && <TaskActions {...ctx} task={t} brief primary={false} onDone={onDone} />}
     </li>
-  );
-}
-/* One task in steps */
-
-/** The main task and its steps, when all of it is yours and small enough to draw. */
-function familyOf(tasks: Task[], t: Task, me: string): Task[] | null {
-  const main = t.parent_id ? tasks.find((x) => x.id === t.parent_id) : t;
-  if (!main) return null;
-  const steps = tasks.filter((x) => x.parent_id === main.id);
-  const all = [...steps, main];
-  return steps.length && steps.length <= 5 && all.every((x) => isOn(x, me) && !x.pending) ? all : null;
-}
-
-function Steps({ next, family, pick, onDone, ...ctx }: Ctx & { next: Task; family: Task[]; pick: (id: string, from: Element) => void; onDone: (d: Done) => void }) {
-  const { p, nameOf, colorOf } = ctx;
-  const main = family.at(-1)!;
-  const total = hoursText(sum(family));
-  const byAI = p.events.find((e) => e.type === "split" && e.task_id === main.id);
-  const s = standing(next);
-  return (
-    <section className={`card ${css.steps}${isOverdue(next) || next.review_note ? " late" : ""} enter`}>
-      <h3 className="heading"><OpenTask task={main} onPick={pick} /></h3>
-      <div className={css.facts}>
-        <div className="stack" style={{ gap: 6 }}>
-          <p className="row" style={{ gap: 8 }}><TaskMark task={next} person={colorOf(next.owner_id)} /><b className={s.red ? "red" : undefined}>{s.text}</b></p>
-          {main.description && <p className="muted">{main.description}</p>}
-          <SharedBy task={main} nameOf={nameOf} />
-        </div>
-        <dl className={css.dl}>
-          <div><dt>Owner</dt><dd><Tag person={colorOf(main.owner_id)}>{nameOf(main.owner_id)}</Tag></dd></div>
-          <div><dt>Time</dt><dd>{total} in total</dd></div>
-          <div><dt>Dates</dt><dd>{shortDate(family.map((t) => t.start_date).sort()[0])} to {shortDate(family.map((t) => t.due_date).sort().at(-1)!)}</dd></div>
-        </dl>
-      </div>
-      <p className={`hand ${css.measure}`}>{byAI ? `The ${total} stay the same.` : `${total} in total`}</p>
-      <ol className={css.parts}>
-        {family.map((t) => (
-          <li key={t.id} className={css.part} data-person={colorOf(t.owner_id)} style={{ "--h": Math.max(1, t.estimated_hours) } as CSSProperties}>
-            <div className={css.piece} data-done={t.status === "done"}>{hoursText(t.estimated_hours)}</div>
-            <div className="stack" style={{ gap: 4 }}>
-              <h3 className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "flex-start" }}><TaskMark task={t} person={colorOf(t.owner_id)} /><OpenTask task={t} onPick={pick} /></h3>
-              <p className={`small ${isOverdue(t) ? "red" : "muted"}`}>{t === main ? "Main task, " : ""}{t.status === "todo" ? (isOverdue(t) ? `overdue since ${shortDate(t.due_date)}` : dueText(t)) : standing(t).text.toLowerCase()}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div className="stack">
-        <p>Next: <b>{next.title}</b></p>
-        {/* The key drops a half-filled form when someone else finishes this step first, so it can't end up on the next one. */}
-        <TaskActions key={next.id} {...ctx} task={next} primary onDone={onDone} />
-      </div>
-      {byAI && <p className="small muted">AI suggested {byAI.count === 1 ? "this step" : `these ${word(byAI.count ?? family.length - 1)} steps`}. It can be wrong.</p>}
-    </section>
   );
 }

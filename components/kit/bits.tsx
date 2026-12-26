@@ -60,12 +60,6 @@ export function Quality({ value }: { value: number }) {
 }
 
 const ORDER: Kind[] = ["done", "submitted", "late", "todo", "new"];
-const WORDS: Record<Kind, string> = { done: "confirmed", submitted: "waiting for a check", late: "overdue", todo: "not done yet", new: "not agreed yet" };
-
-/** Hours of one person by state, for example "7 h confirmed, 3 h overdue, 1 h not agreed yet". */
-export function hoursLine(tasks: ProfessorTask[]): string {
-  return ORDER.map((k) => ({ k, h: tasks.filter((t) => kindOf(t) === k).reduce((a, t) => a + t.estimated_hours, 0) })).filter((x) => x.h > 0).map((x) => `${hoursText(x.h)} ${WORDS[x.k]}`).join(", ") || "No hours yet";
-}
 
 /** One person's hours as a strip with a tick for every hour. Pass tasks from `sharesOf`, so shared work counts once. */
 export function HoursBar({ tasks, person, max }: { tasks: ProfessorTask[]; person: number; max?: number }) {

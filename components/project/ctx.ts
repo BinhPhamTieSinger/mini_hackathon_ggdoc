@@ -12,7 +12,7 @@ export type Ctx = {
   nameOf: (id: string | null | undefined) => string;
   /** Marker color 1 to 7 for an ID, 0 for nobody. Goes into `data-person` or the `person` prop of the kit. */
   colorOf: (id: string | null | undefined) => number;
-  /** Address of a part, for links. `view` is the tab inside Tick and Professor, or a page such as "settings". */
+  /** Address of a part, for links. `view` is the tab inside Work, or a page such as "settings". */
   href: (part: Part, view?: string) => string;
   /** Goes there without loading a new page. */
   go: (part: Part, view?: string) => void;

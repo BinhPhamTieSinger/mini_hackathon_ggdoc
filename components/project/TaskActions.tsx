@@ -53,7 +53,7 @@ export function TaskHead({ task: t, colorOf, nameOf, onPick }: Look & { task: Ta
         <h3>{onPick ? <OpenTask task={t} onPick={onPick} /> : t.title}</h3>
         <WhoWhen task={t} colorOf={colorOf} nameOf={nameOf} />
         <SharedBy task={t} nameOf={nameOf} />
-        <p className={`${css.state}${s.red ? " red" : ""}`}>{s.text}</p>
+        {(s.red || t.pending || t.status === "done" || isTardy(t)) && <p className={`${css.state}${s.red ? " red" : ""}`}>{s.text}</p>}
       </div>
     </div>
   );
@@ -163,7 +163,7 @@ export function TaskActions({ panel = false, brief = false, primary = panel, onD
     const verb = open ? "Add" : "Replace";
     deeds.push({ name: "proof", label: `${verb} proof`, title: `${verb} proof`, aria: `${verb} proof for ${t.title}`, main: open, body: <ProofForm act={act} task={t} close={close} onSent={() => did("proof")} /> });
   }
-  if (panel && !t.offer && (open ? canAsk : p.me.is_leader)) {
+  if (!t.offer && (open ? canAsk : panel && p.me.is_leader)) {
     const label = open ? "Hand over or share" : "Move to someone else";
     deeds.push({ name: "offer", label, title: label, aria: `${label}: ${t.title}`, body: <OfferForm {...ctx} close={close} onSent={(to) => did("asked", to)} /> });
   }

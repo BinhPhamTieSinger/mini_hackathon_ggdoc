@@ -15,7 +15,7 @@ export type Draft = { kind: Kind; from: string; to: string; due_date: string | n
 export const giverOf = (p: Ctx["p"], t: Task) => (p.me.is_leader || t.owner_id === p.me.id ? t.owner_id! : p.me.id);
 
 /** Hands a task to someone who can do it, or shares it. They have to say yes first. */
-export function OfferForm({ p, act, task: t, close, onSent, onDraft }: Ctx & { task: Task; close: () => void; onSent?: (to: string) => void; onDraft?: (d: Draft) => void }) {
+export function OfferForm({ p, act, task: t, close, onSent }: Ctx & { task: Task; close: () => void; onSent?: (to: string) => void }) {
   const { run, busy, error } = useRun();
   const id = useId();
   const from = giverOf(p, t);
@@ -31,12 +31,11 @@ export function OfferForm({ p, act, task: t, close, onSent, onDraft }: Ctx & { t
   const free = (k: Kind) => p.members.filter((m) => (k === "join" || !whole || t.partner_ids.length > 1 ? !isOn(t, m.id) : m.id !== t.owner_id));
   const name = p.members.find((m) => m.id === to)?.name;
   const self = to === p.me.id;
-  const tell = (k: Kind, who: string, when: string) => onDraft?.({ kind: k, from, to: who, due_date: k === "move" && whole ? when : null });
   const choose = (k: Kind) => {
     const who = free(k).some((m) => m.id === to) ? to : "";
     setKind(k);
     setTo(who);
-    tell(k, who, due);
+   
   };
   const send = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -59,11 +58,11 @@ export function OfferForm({ p, act, task: t, close, onSent, onDraft }: Ctx & { t
       )}
       <div className={css.pair}>
         <div className="field"><label htmlFor={`${id}w`}>Who?</label>
-          <select className="input" id={`${id}w`} name="to" required value={to} onChange={(e) => { setTo(e.target.value); tell(kind, e.target.value, due); }}>
+          <select className="input" id={`${id}w`} name="to" required value={to} onChange={(e) => { setTo(e.target.value); }}>
             <option value="" disabled>Choose someone</option>
             {free(kind).map((m) => <option key={m.id} value={m.id}>{m.name}{m.id === p.me.id ? " (you)" : ""}</option>)}
           </select></div>
-        {kind === "move" && whole && <div className="field"><label htmlFor={`${id}d`}>Due</label><input className="input" id={`${id}d`} name="due_date" type="date" required min={late ? today() : undefined} max={p.deadline} value={due} onChange={(e) => { setDue(e.target.value); tell(kind, to, e.target.value); }} /></div>}
+        {kind === "move" && whole && <div className="field"><label htmlFor={`${id}d`}>Due</label><input className="input" id={`${id}d`} name="due_date" type="date" required min={late ? today() : undefined} max={p.deadline} value={due} onChange={(e) => { setDue(e.target.value); }} /></div>}
       </div>
       {kind === "move" && <div className="field"><label htmlFor={`${id}r`}>Why is it moving?</label><textarea className="input" id={`${id}r`} name="reason" required maxLength={LIMITS.note} placeholder="Minh did this part instead" /></div>}
       <p className="small muted">{self ? "You take it over right away." : `Nothing changes until ${name ? `${name} says` : "they say"} yes.`}{kind === "move" && " Your professor can see the move and the reason."}</p>

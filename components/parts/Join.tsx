@@ -59,7 +59,7 @@ export default function Join({ p, act, go, view, colorOf }: Ctx) {
   useEffect(() => {
     if (view === "strengths" && showForm) form.current?.focus();
   }, [view, showForm]);
-  const next = locked ? "tick" : p.status === "reviewing" ? "agree" : "divide";
+  const next = locked ? "work" : p.status === "reviewing" ? "agree" : "divide";
   return <div className="stack enter-each">
     <div className={css.head}>
       <h1>{count === 1 ? "Just you so far" : canJoin ? `${Word(count)} of you so far` : `${Word(count)} of you in the group`}</h1>

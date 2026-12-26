@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { type ComponentType, useCallback, useEffect, useMemo, useState } from "react";
 import { api, claimKey, forgetToken, getToken } from "@/lib/client";
 import { nowLine } from "@/lib/now";
-import { type Part, isPart, startPart, storeys } from "@/lib/parts";
+import { type Part, partOf, startPart, storeys } from "@/lib/parts";
 import { colorIn } from "@/lib/people";
 import { namer } from "@/lib/rules";
 import type { MemberView } from "@/lib/types";
@@ -17,7 +17,7 @@ const loading = () => <Loading />;
 const PAGES: Record<Part, ComponentType<Ctx>> = {
   create: dynamic(() => import("../parts/Create"), { loading }), join: dynamic(() => import("../parts/Join"), { loading }),
   divide: dynamic(() => import("../parts/Divide"), { loading }), agree: dynamic(() => import("../parts/Agree"), { loading }),
-  tick: dynamic(() => import("../parts/Tick"), { loading }), professor: dynamic(() => import("../parts/ProfessorShare"), { loading }),
+  work: dynamic(() => import("../parts/Work"), { loading }), professor: dynamic(() => import("../parts/ProfessorShare"), { loading }),
 };
 
 export function Project({ id }: { id: string }) {
@@ -41,7 +41,7 @@ export function Project({ id }: { id: string }) {
   }, [id, put, token]);
 
   const query = useSearchParams();
-  const asked = query.get("part"), view = query.get("view");
+  const raw = query.get("part"), asked = partOf(raw), view = query.get("view");
   const href = useCallback((part: Part, v?: string) => `/p/${id}?part=${part}${v ? `&view=${v}` : ""}`, [id]);
   const go = useCallback((part: Part, v?: string) => {
     const same = new URLSearchParams(location.search).get("part") === part;
@@ -49,9 +49,9 @@ export function Project({ id }: { id: string }) {
     if (!same) window.scrollTo(0, 0);
   }, [href]);
   const floors = useMemo(() => (p ? storeys(p) : []), [p]);
-  const part = p && (isPart(asked) && floors.find((f) => f.key === asked)?.open ? asked : startPart(p));
+  const part = p && (asked && floors.find((f) => f.key === asked)?.open ? asked : startPart(p));
   // Written into the address, so the page stays put when the project moves on.
-  useEffect(() => { if (part && part !== asked) history.replaceState(null, "", href(part)); }, [part, asked, href]);
+  useEffect(() => { if (part && part !== raw) history.replaceState(null, "", href(part, (part === asked && view) || undefined)); }, [part, raw, asked, view, href]);
 
   // Someone the leader removed no longer sees the group's work, even if it was already on screen.
   if (!p || !part || failure?.status === 401) {

@@ -84,7 +84,6 @@ export function Professor({ token }: { token: string }) {
                 <h2 id="history">History</h2>
                 <p className="muted">Everyone agreed to the plan on {shortDate(dayOf(p.locked_at))}.</p>
               </div>
-              <p className="muted">One row per person, one square per day. More lines mean more confirmed hours on the day proof was added.</p>
               <DayGrid members={p.members} tasks={p.tasks} from={dayOf(p.created_at)} to={p.deadline} />
               <HistoryTree members={p.members} events={p.events} tasks={p.tasks} onPick={pick} first={6} />
             </section>

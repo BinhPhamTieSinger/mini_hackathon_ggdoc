@@ -35,9 +35,11 @@ type Box = { x: number; y: number; w: number; h: number };
 export type MapNode = Box & { key: string; person?: Person; row?: Row; side: -1 | 1; owner?: string };
 export type MapEdge = { key: string; d: string; look: string; person: string };
 
+const TASK = 56;
+const PITCH = TASK + 8;
+
 /** Two-sided mind map when there's room, one indented tree when there isn't. */
-export function mapLayout(members: Person[], tasks: ProfessorTask[], width: number, TASK = 56): { nodes: MapNode[]; edges: MapEdge[]; height: number } {
-  const PITCH = TASK + 8;
+export function mapLayout(members: Person[], tasks: ProfessorTask[], width: number): { nodes: MapNode[]; edges: MapEdge[]; height: number } {
   const narrow = width < 820;
   // With one column there's no room for lines between people, so a shared task appears under each of them instead.
   const all = groups(members, tasks, narrow);

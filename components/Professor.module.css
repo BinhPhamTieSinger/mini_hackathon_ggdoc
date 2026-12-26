@@ -34,17 +34,12 @@
 .ground { display: block; width: 100%; height: 20px; margin-top: -2px; }
 
 /* The share screen inside a project */
-.share { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "link" "view" "lists"; gap: 24px; align-content: start; }
+.share { display: grid; gap: 24px; max-width: 660px; align-content: start; }
 .share > * { min-width: 0; }
-.intro { grid-area: intro; display: grid; gap: 10px; }
-.linkbox { grid-area: link; display: grid; gap: 16px; }
+.intro { display: grid; gap: 10px; }
+.linkbox { display: grid; gap: 16px; }
 .actions { display: grid; justify-items: center; gap: 12px; }
 .actions > :first-child { width: 100%; }
-.view { grid-area: view; align-self: start; display: grid; gap: 12px; padding: 18px; background: var(--paper); border: 2px solid transparent; border-image: var(--o-pencil) 18 / 18px / 7px stretch; pointer-events: none; }
-.lists { grid-area: lists; display: grid; gap: 28px; }
-.lists h2 { margin-bottom: 6px; }
-.lists li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0 12px; background: var(--rule-pale) 0 100% / 100% 5px no-repeat; }
-.lists li > svg { margin-top: 2px; color: var(--line-ink); }
 
 @media (min-width: 720px) {
   .actions { display: flex; flex-wrap: wrap; align-items: center; }
@@ -56,8 +51,6 @@
   .head .about { grid-column: 1; grid-row: 2; }
   .closed { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 48px; }
   .closed > div:first-child { order: 0; }
-  .share { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); grid-template-areas: "intro intro" "link view" "lists view"; grid-template-rows: auto auto 1fr; column-gap: 48px; }
-  .intro { max-width: 660px; }
 }
 @media (max-width: 719px) {
   .inner { gap: 28px; }

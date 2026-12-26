@@ -8,7 +8,7 @@ import { ordered } from "@/lib/layout";
 import { plural } from "@/lib/people";
 import { balance, splitProblem, team } from "@/lib/rules";
 import type { Task } from "@/lib/types";
-import { fairRange, Other, withOwner } from "./Agree";
+import { fairRange, withOwner } from "./Agree";
 import { aiProblem } from "./problem";
 import css from "./Divide.module.css";
 
@@ -86,13 +86,13 @@ export default function Divide(ctx: Ctx) {
   const listed = p.events.some((e) => e.type === "listed");
   const every = total(p.tasks), each = every / p.members.length;
   const started = p.tasks.some((t) => t.owner_id);
-  const text = locked ? "Everyone agreed to these tasks. The leader can still add new work under Tick, and it counts once its owner agrees."
+  const text = locked ? "Everyone agreed to these tasks. The leader can still add new work under Agree, and it counts once its owner agrees."
     : loose && few ? "Add at least one task for each of you before AI divides the work, or assign the tasks by hand."
     : !loose ? "Every task has an owner. If you change something here, everyone has to accept the plan again."
       : started ? `${plural(loose, "task")} still ${loose === 1 ? "needs" : "need"} an owner. Choose someone by hand, or let AI divide everything again.`
         : listed ? `AI listed ${plural(p.tasks.length, "task")} from the brief and can be wrong. Fix anything that’s off, then divide the work.` : "Fix anything that’s off, then divide the work.";
   const divide = <button type="button" className={`btn${loose && !few ? " primary" : ""}`} disabled={ai.busy || few} aria-busy={busy("assign_tasks")} onClick={() => ask("assign_tasks")}>{busy("assign_tasks") ? "Dividing the work" : started ? "Divide again with AI" : "Divide the work with AI"}</button>;
-  const next = <button type="button" className="btn primary" onClick={() => go(locked ? "tick" : "agree")}>{locked ? "See the work" : "Review the plan"}</button>;
+  const next = <button type="button" className="btn primary" onClick={() => go(locked ? "work" : "agree")}>{locked ? "See the work" : "Review the plan"}</button>;
   const sums = `${plural(p.tasks.length, "task")}, ${hoursWord(every)}`;
   return (
     <>
@@ -117,7 +117,6 @@ export default function Divide(ctx: Ctx) {
         </div>
       </section>
       {!locked && <div className={css.phoneOnly}><div className="row">{add("btn quiet")}<button type="button" className="btn quiet" onClick={() => setHand(true)}>Assign them by hand</button>{!loose && <button type="button" className="btn quiet" disabled={ai.busy || few} aria-busy={busy("assign_tasks")} onClick={() => ask("assign_tasks")}>Divide again with AI</button>}</div></div>}
-      {!locked && <Other {...ctx} tabs={["map", "timeline", "history"]} />}
       <div className="bar"><p className="small muted" style={{ textAlign: "center" }}>{sums}, about {hoursText(Math.round(each * 10) / 10).replace(" h", "")} for each of you</p>{loose && !locked ? divide : next}</div>
     </>
   );
@@ -322,7 +321,6 @@ function Waiting(ctx: Ctx) {
           <div className={`card ${css.table}`}><ul className={css.rows}>{ordered(p.tasks).map((r) => <Row key={r.task.id} {...ctx} task={r.task as Task} sub={r.depth === 1} edit={false} owners={p.tasks.some((t) => t.owner_id)} />)}</ul></div>
         </section>
       )}
-      {has && <Other {...ctx} tabs={["map", "timeline", "history"]} />}
       {reviewing && <div className="bar"><button type="button" className="btn primary" onClick={() => go("agree")}>Review the plan</button></div>}
     </>
   );

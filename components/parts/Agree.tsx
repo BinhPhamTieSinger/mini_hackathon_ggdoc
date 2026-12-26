@@ -1,13 +1,12 @@
 "use client";
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { TaskMap } from "@/components/draw/TaskMap";
 import type { Ctx } from "@/components/project/ctx";
-import { RemoveMember, SplitTask, TaskForm, clears } from "@/components/project/TaskForm";
+import { SplitTask, TaskForm, clears } from "@/components/project/TaskForm";
 import { TaskPanel } from "@/components/project/TaskPanel";
-import { type ViewTab, Views } from "@/components/views/Views";
-import { ErrorNote, Icon, Note, Pop, Roll, Swap, Tag, fly, usePhone, useRun } from "@/components/kit";
-import { hoursText, names, shortDate, stamp } from "@/lib/client";
-import { Word, word } from "@/lib/people";
+import { ErrorNote, Icon, Note, Pop, Tag, fly, usePhone, useRun } from "@/components/kit";
+import { hoursText, names, shortDate } from "@/lib/client";
+import { word } from "@/lib/people";
 import { BY_LEADER, balance, isOn, splitProblem, team } from "@/lib/rules";
 import type { Task } from "@/lib/types";
 import { aiProblem } from "./problem";
@@ -19,19 +18,6 @@ export const fairRange = (average: number) => ({ average, low: average * 0.8, hi
 type Range = ReturnType<typeof fairRange>;
 const rangeText = (r: Range) => `${hoursText(r.low).replace(" h", "")} to ${hoursText(r.high)}`;
 
-/** One person's hours as a measured line, in front of the fair range. */
-export function FairBar({ hours, max, range, person, off = false }: { hours: number; max: number; range: Range; person: number; off?: boolean }) {
-  const at = (h: number) => `${Math.min(100, (h / (max || 1)) * 100)}%`;
-  return (
-    <div className={`${css.fair}${off ? ` ${css.off}` : ""}`} data-person={person}>
-      <div className={css.scale}>
-        {range.average > 0 && <><span className={css.range} style={{ left: at(range.low), width: `${((range.high - range.low) / (max || 1)) * 100}%` }} /><span className={css.mean} style={{ left: at(range.average) }} /></>}
-        <span className={css.length} style={{ width: at(hours) }}>{hours > 0 && <><span className="band" /><i /></>}<span className={`${css.hours} num`}><Roll>{hoursText(hours)}</Roll></span></span>
-      </div>
-    </div>
-  );
-}
-
 /** The fields a task keeps when only its owner changes. */
 export const withOwner = (t: Task, owner_id: string, partner_ids = t.partner_ids) => ({
   action: "save_task", task_id: t.id, title: t.title, description: t.description, estimated_hours: t.estimated_hours,
@@ -40,8 +26,7 @@ export const withOwner = (t: Task, owner_id: string, partner_ids = t.partner_ids
 /** What the plan would look like if this person got the task. */
 const moved = (tasks: Task[], id: string, to: string) => tasks.map((t) => (t.id === id ? { ...t, owner_id: to, partner_ids: t.partner_ids.filter((x) => x !== to) } : t));
 
-type Change = { id: string; before: number; after: number };
-type Moved = { task: Task; from: string | null; to: string; version: number; changes: Change[] };
+type Moved = { task: Task; from: string | null; to: string; version: number };
 
 export default function Agree(ctx: Ctx) {
   const { p, act, nameOf, colorOf, go } = ctx;
@@ -68,7 +53,6 @@ export default function Agree(ctx: Ctx) {
   const range = fairRange(average);
   const me = p.members.find((m) => m.id === p.me.id)!;
   const waiting = p.members.filter((m) => !m.accepted && m.id !== me.id);
-  const count = p.members.filter((m) => m.accepted).length;
   const leader = p.members.find((m) => m.is_leader)!;
   const task = open && p.tasks.find((t) => t.id === open.id);
   // AI gives everyone at least one task.
@@ -76,7 +60,6 @@ export default function Agree(ctx: Ctx) {
   const byAI = p.tasks.some((t) => t.reason && t.reason !== BY_LEADER);
   // Someone else may have changed the plan since. Then there's nothing to take back.
   const move = last && last.version === p.plan_version ? last : null;
-  const unanswered = p.members.filter((m) => !m.answered);
 
   const give = async (t: Task, to: string, back?: string[]) => {
     const from = t.owner_id;
@@ -84,9 +67,7 @@ export default function Agree(ctx: Ctx) {
     trip.current = cell ? { title: t.title, id: t.id, to, start: cell.getBoundingClientRect() } : null;
     try {
       const next = await act(withOwner(t, to, back));
-      const after = balance(next.members, next.tasks).hours;
-      const changes = next.members.map((m) => ({ id: m.id, before: hours.get(m.id) ?? 0, after: after.get(m.id) ?? 0 })).filter((c) => Math.abs(c.before - c.after) > 1e-9);
-      setLast(back ? null : { task: t, from, to, version: next.plan_version, changes });
+      setLast(back ? null : { task: t, from, to, version: next.plan_version });
     } catch (e) {
       trip.current = null;
       throw e;
@@ -103,135 +84,62 @@ export default function Agree(ctx: Ctx) {
     </div>
   );
 
-  const over = off.filter((id) => hours.get(id)! > range.high), under = off.filter((id) => hours.get(id)! < range.low);
-  let title: string, text: ReactNode;
-  if (locked) {
-    title = `Agreed by all ${all}`;
-    text = phone ? "The plan is in ink now. Add proof when a task is done." : "The plan is in ink now. Start with your first task, and add proof when it’s done.";
-  } else if (alone) {
-    title = "Your group needs one more person";
-    text = "Invite at least one teammate to continue. A plan needs two people who agree.";
+  const click = phone ? "Tap" : "Click";
+  let title: string, text = "", red = false;
+  if (locked) title = `Agreed by all ${all}`;
+  else if (alone) {
+    title = "Invite one more person";
+    text = "A plan needs two people who agree.";
   } else if (me.accepted) {
-    title = phone || !waiting.length ? "You accepted the plan" : `Waiting for ${waiting.length > 2 ? `${word(waiting.length)} people` : names(waiting.map((m) => m.name))}`;
-    const others = p.members.filter((m) => m.accepted && m.id !== me.id).map((m) => m.name);
-    text = <>{names(["You", ...others])} have accepted. The plan locks when {waiting.length > 2 ? "everyone else" : names(waiting.map((m) => m.name))} accept{waiting.length === 1 ? "s" : ""} the same version.{lead && waiting.length === 1 && " As the leader, you can remove someone who never answers."}</>;
+    title = `Waiting for ${waiting.length > 2 ? `${word(waiting.length)} people` : names(waiting.map((m) => m.name))}`;
+    text = "The plan locks when everyone has accepted.";
   } else if (!fair) {
-    title = "This plan is out of balance";
-    text = move ? `You moved “${move.task.title}”${move.from ? ` from ${nameOf(move.from)}` : ""} to ${nameOf(move.to)}. The hours next to each name show what that did.` : "The hours next to each name show who has more work and who has less.";
-  } else if (move) {
-    title = `${nameOf(move.to)} has the task now`;
-    text = `“${move.task.title}” moved${move.from ? ` from ${nameOf(move.from)}` : ""} to ${nameOf(move.to)}. ${changeText(move.changes, nameOf)} Everyone is in the fair range and needs to accept the new plan.`;
+    title = "The hours aren’t fair yet";
+    text = `Fair is ${rangeText(range)} each. ${lead ? `${click} a task to give it to someone else.` : `${leader.name} can move a task.`}`;
+    red = true;
   } else {
-    title = "Read the plan, then accept it";
-    text = lead
-      ? `${byAI ? "AI suggested this plan and can be wrong. " : ""}It stays in pencil until all ${all} of you accept. Any change clears every acceptance.`
-      : `${me.name}, check your ${hoursText(hours.get(me.id)!)} before you accept. ${byAI ? "AI suggested this plan and can be wrong. " : ""}It stays in pencil until all ${all} agree.`;
+    title = move ? `${nameOf(move.to)} has the task now` : "Read the plan, then accept it";
+    text = `${byAI ? "AI drafted it and can be wrong. " : ""}${click} a task to ${lead ? "move it" : "see why it went there"}.`;
   }
 
-  const max = Math.max(range.high * 1.12, ...hours.values()) || 1;
   const turn = !locked && !me.accepted && !alone;
   const problem = ai.error ? aiProblem(ai.error, "assign_tasks") : null;
-  const status = alone ? "Invite at least one teammate to continue." : !count ? "Nobody has accepted yet" : `${Word(count)} of ${all} ${count === 1 ? "has" : "have"} accepted`;
-  const says = names([...off.slice(0, 3).map((id) => `${nameOf(id)} has ${hoursText(hours.get(id)!)}`), ...(off.length > 3 ? [`${off.length - 3} more ${off.length > 4 ? "people are" : "person is"} off too`] : [])]);
+  const yes = (wide: boolean) => <button type="button" className={`btn${wide ? " wide" : ""}${fair ? " primary" : ""}`} disabled={busy} aria-busy={busy} onClick={accept}>{fair ? "Accept plan" : "Accept anyway"}</button>;
+  const work = (wide: boolean) => <button type="button" className={`btn primary${wide ? " wide" : ""}`} onClick={() => go("work")}>Go to your work</button>;
 
   return (
     <div className="stack" style={{ "--gap": "24px" } as CSSProperties} ref={root}>
       <div className={css.head}>
-        <div><h1>{title}</h1><p className="lead">{text}</p></div>
-        {move && !me.accepted && move.from && lead && <button type="button" className="btn" disabled={busy} onClick={() => run(async () => { const t = p.tasks.find((x) => x.id === move.task.id); if (t) await give(t, move.from!, move.task.partner_ids); })}><Icon name="back" />Move it back</button>}
+        <div><h1>{title}</h1>{text && <p className={`lead${red ? " red" : ""}`} role="status">{text}</p>}</div>
+        <div className={`row ${css.wide}`}>{locked ? work(false) : alone ? <button type="button" className="btn primary" onClick={() => go("join")}>Invite</button> : turn && yes(false)}</div>
       </div>
-
-      {locked && <div className={`row ${css.wide}`}><button type="button" className="btn primary" onClick={() => go("tick")}>Go to your tasks</button><button type="button" className="btn quiet" onClick={() => go("professor")}>Get the professor&apos;s link</button></div>}
-      {alone && !locked && <div className="row"><button type="button" className="btn primary" onClick={() => go("join")}>Invite a teammate</button></div>}
-
-      {!locked && !fair && (
-        <div className="card late" role="status">
-          <Note red>
-            <strong>{says}</strong>
-            <p style={{ color: "var(--text)" }}>The fair range is {rangeText(range)} each, within 20% of the average. {!lead ? `${leader.name} can move a task to even it out.` : over.length && under.length ? `Click one of ${nameOf(over[0])}’s tasks and give it to ${nameOf(under[0])}.` : "Move a task to even it out."}</p>
-          </Note>
-        </div>
-      )}
-
-      {!locked && (
-        <div className={css.tools}>
-          <p className={`muted ${css.wide}`}>AI matched each task to what you said you’re good at. The text in each box says why. {lead ? "Click a task to give it to someone else." : "Click a task to read more."}</p>
-          {lead && (
-            <div className="row">
-              <button type="button" className="btn" disabled={ai.busy || few} aria-busy={ai.busy} onClick={divide}>{ai.busy ? "Dividing the work" : "Divide again with AI"}</button>
-              <Pop title="New task" width={600} align="end" trigger={<button type="button" className="btn quiet"><Icon name="plus" />Add a task</button>}>{(close) => <TaskForm {...ctx} close={close} />}</Pop>
-            </div>
-          )}
-        </div>
-      )}
-      {lead && !locked && few && <p className="small muted">AI needs at least one task for each of you before it can divide the work again.</p>}
+      <ErrorNote message={error} />
       {problem && <div className="card late" role="alert"><Note red><strong>{problem.title}</strong><p style={{ color: "var(--text)" }}>{problem.body}</p></Note></div>}
-      {lead && !locked && unanswered.length > 0 && <p className="small muted">{names(unanswered.map((m) => m.name))} {unanswered.length > 1 ? "haven’t" : "hasn’t"} answered yet. The plan works better once everyone has.</p>}
 
-      <div className={css.plan}>
-        <TaskMap name={p.name} members={p.members} tasks={p.tasks} reason={(id) => p.tasks.find((t) => t.id === id)?.reason || null}
-          selected={task?.id} onPick={(id, from) => setOpen({ id, from })} off={locked ? undefined : off} />
-      </div>
-      {phone && <p className="muted">Tap a task to see why it went there.</p>}
+      <TaskMap name={p.name} members={p.members} tasks={p.tasks} zoom selected={task?.id} onPick={(id, from) => setOpen({ id, from })}
+        off={locked ? undefined : off} accepted={locked ? undefined : (id) => !!p.members.find((m) => m.id === id)?.accepted}
+        tools={lead && (
+          <>
+            {move && !me.accepted && move.from && <button type="button" className="btn" disabled={busy} onClick={() => run(async () => { const t = p.tasks.find((x) => x.id === move.task.id); if (t) await give(t, move.from!, move.task.partner_ids); })}><Icon name="back" />Undo</button>}
+            {!locked && !few && <button type="button" className="btn quiet" disabled={ai.busy} aria-busy={ai.busy} onClick={divide}>{ai.busy ? "Dividing the work" : "Divide again with AI"}</button>}
+            <Pop title="New task" width={600} trigger={<button type="button" className="btn quiet"><Icon name="plus" />Add a task</button>}>{(close) => <TaskForm {...ctx} close={close} />}</Pop>
+          </>
+        )} />
 
       {task && open && (
         <Pop key={task.id} title={task.title} anchor={open.from} open onOpenChange={(next) => { if (!next) setOpen(null); }} side="right" width={locked ? 640 : 380} after={() => root.current?.querySelector<HTMLElement>(`[data-task="${task.id}"]`)}>
           {locked ? <TaskPanel {...ctx} id={task.id} close={() => setOpen(null)} />
             : lead ? <Give {...ctx} task={task} range={range} hours={hours} give={give} close={() => setOpen(null)} />
-              : <About {...ctx} task={task} range={range} hours={hours} close={() => setOpen(null)} />}
+              : <About {...ctx} task={task} hours={hours} close={() => setOpen(null)} />}
         </Pop>
       )}
 
-      <section className={css.table} aria-label="Hours and acceptance">
-        {phone && <><h2>Hours and acceptance</h2><p className="small muted" style={{ marginBottom: 6 }}>The blue band is the fair range, {rangeText(range)}.</p></>}
-        {!phone && !locked && (
-          <div className={css.top}>
-            {me.accepted && waiting.length ? <Note>You accepted. Waiting for {names(waiting.map((m) => m.name))}.</Note>
-              : fair ? <Note>The hours are fair. Everyone is within 20% of the average, {hoursText(average)}.</Note> : <span />}
-            {!alone && <strong aria-live="polite"><Roll>{`${count} of ${p.members.length} accepted`}</Roll></strong>}
-          </div>
-        )}
-        <ErrorNote message={error} />
-        <div className={css.cols} aria-hidden="true"><span>Name</span><div>Hours. Blue is fair, {rangeText(range)}, and the dotted line is the average, {hoursText(average)}</div><span>Accepted</span></div>
-        <ul className={css.rows}>
-          {p.members.map((m) => {
-            const on = locked || m.accepted, mine = m.id === me.id;
-            const event = [...p.events].reverse().find((e) => e.type === "accepted" && e.by === m.id);
-            return (
-              <li key={m.id}>
-                <div className={css.who}><Tag person={colorOf(m.id)} size="hand">{m.name}</Tag>{mine && <span className="sr"> (you)</span>}</div>
-                <FairBar hours={hours.get(m.id)!} max={max} range={range} person={colorOf(m.id)} off={!locked && off.includes(m.id)} />
-                <div className={css.state}>
-                  {mine && turn && !phone
-                    ? <button type="button" className={`btn${fair && !task ? " primary" : ""}`} disabled={busy} aria-busy={busy} onClick={accept}>{fair ? "Accept plan" : "Accept anyway"}</button>
-                    : <Swap id={String(on)}>{on ? <span className={css.yes}><Icon name="check" size={18} /><span>Accepted{event && <span className={css.when}> {stamp(event.at)}</span>}</span></span> : mine && turn ? "Your turn" : phone ? "Not yet" : "Not accepted yet"}</Swap>}
-                  {lead && !locked && !m.is_leader && (
-                    <Pop title={`Remove ${m.name}?`} align="end" trigger={<button type="button" className="btn quiet small" aria-label={`Remove ${m.name}`}>Remove</button>}>{(close) => <RemoveMember {...ctx} member={m} close={close} />}</Pop>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-      {!locked && !lead && <p className="small muted">{me.accepted ? "If the plan changes, everyone reviews it again." : `If something doesn’t fit, ask ${leader.name} to change it before you accept.`}</p>}
-
-      {!locked && <Other {...ctx} />}
-
-      {locked ? <div className="bar"><button type="button" className="btn primary wide" onClick={() => go("tick")}>Go to your tasks</button></div>
-        : turn && <div className="bar"><p className="small muted" style={{ textAlign: "center" }}>{status}</p>{phone && <ErrorNote message={error} />}<button type="button" className={`btn wide${fair ? " primary" : ""}`} disabled={busy} aria-busy={busy} onClick={accept}>{fair ? "Accept plan" : "Accept anyway"}</button></div>}
+      {locked ? <div className="bar">{work(true)}</div> : alone ? <div className="bar"><button type="button" className="btn primary wide" onClick={() => go("join")}>Invite</button></div> : turn && <div className="bar">{yes(true)}</div>}
     </div>
   );
 }
 
-/** "Lan goes from 9 h to 11 h, and Huy from 10 h to 8 h." */
-function changeText(list: Change[], nameOf: Ctx["nameOf"], verb = "went"): string {
-  if (!list.length) return "Nobody’s hours change.";
-  const parts = list.map((c, i) => `${nameOf(c.id)} ${i ? "" : `${verb} `}from ${hoursText(c.before)} to ${hoursText(c.after)}`);
-  return `${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]}.`;
-}
-
-type CardProps = Ctx & { task: Task; range: Range; hours: Map<string, number>; close: () => void };
+type CardProps = Ctx & { task: Task; hours: Map<string, number>; close: () => void };
 
 const Facts = ({ task: t, nameOf }: { task: Task; nameOf: Ctx["nameOf"] }) => (
   <>
@@ -241,7 +149,7 @@ const Facts = ({ task: t, nameOf }: { task: Task; nameOf: Ctx["nameOf"] }) => (
 );
 
 /** For the leader: who else could do this task, and what that does to everyone's hours. */
-function Give({ task: t, range, hours, give, ...ctx }: CardProps & { give: (t: Task, to: string) => Promise<void> }) {
+function Give({ task: t, range, hours, give, ...ctx }: CardProps & { range: Range; give: (t: Task, to: string) => Promise<void> }) {
   const { p, nameOf, colorOf, close } = ctx;
   const [form, setForm] = useState<"edit" | "sub" | "split" | null>(null);
   const [to, setTo] = useState<string | null>(null);
@@ -252,9 +160,6 @@ function Give({ task: t, range, hours, give, ...ctx }: CardProps & { give: (t: T
 
   const after = (id: string) => balance(p.members, moved(p.tasks, t.id, id)).hours;
   const then = to ? after(to) : null;
-  const changes = then ? p.members.map((m) => ({ id: m.id, before: hours.get(m.id)!, after: then.get(m.id)! })).filter((c) => Math.abs(c.before - c.after) > 1e-9) : [];
-  const out = then ? balance(p.members, moved(p.tasks, t.id, to!)).off : [];
-  const worse = changes.filter((c) => out.includes(c.id));
   const warn = clears(p, "Moving this task");
   return (
     <div className={css.give}>
@@ -281,12 +186,7 @@ function Give({ task: t, range, hours, give, ...ctx }: CardProps & { give: (t: T
           })}
         </div>
       </fieldset>
-      <div aria-live="polite" className="small">
-        {worse.length > 0
-          ? <p className="red">{names(worse.map((c) => `${nameOf(c.id)} would have ${hoursText(c.after)}`))}. {worse.length === 1 ? "That is" : worse.length === 2 ? "Both are" : "These are"} outside the fair range of {rangeText(range)}.</p>
-          : to && changes.length > 0 && <p>{changeText(changes, nameOf, "goes")} {out.length ? "" : "Everyone stays in the fair range."}</p>}
-        {warn && <p className="muted" style={{ marginTop: to ? 6 : 0 }}>{warn}</p>}
-      </div>
+      {to && warn && <p className="small muted">{warn}</p>}
       <ErrorNote message={error} />
       <div className="row">
         <button type="button" className={`btn${to ? " primary" : ""}`} disabled={!to || busy} aria-busy={busy} onClick={() => run(async () => { await give(t, to!); close(); })}>{to ? `Give it to ${nameOf(to)}` : "Choose someone"}</button>
@@ -301,7 +201,7 @@ function Give({ task: t, range, hours, give, ...ctx }: CardProps & { give: (t: T
 }
 
 /** For everyone else: what the task is and why it went there. */
-function About({ p, task: t, nameOf, colorOf, range, hours, close }: CardProps) {
+function About({ p, task: t, nameOf, colorOf, hours, close }: CardProps) {
   const mine = isOn(t, p.me.id), who = mine ? p.me.id : t.owner_id;
   const lead = p.members.find((m) => m.is_leader)!;
   return (
@@ -309,21 +209,8 @@ function About({ p, task: t, nameOf, colorOf, range, hours, close }: CardProps) 
       <div className="row">{team(t).map((id) => <Tag key={id} person={colorOf(id)}>{nameOf(id)}</Tag>)}</div>
       <Facts task={t} nameOf={nameOf} />
       {t.reason && <><h3 className="heading">{mine ? "Why you?" : `Why ${nameOf(t.owner_id)}?`}</h3><p>{t.reason}</p><Because task={t} /></>}
-      <p className="small muted">{who && `${mine ? "Your" : `${nameOf(who)}’s`} total is ${hoursText(hours.get(who) ?? 0)}. The fair range is ${rangeText(range)}. `}If something doesn&apos;t fit, ask {lead.name} to change it.</p>
+      <p className="small muted">{who && `${mine ? "Your" : `${nameOf(who)}’s`} total is ${hoursText(hours.get(who) ?? 0)}. `}If something doesn&apos;t fit, ask {lead.name} to change it.</p>
       <div className="pop-end"><button type="button" className="btn" onClick={close}>Back to the plan</button></div>
     </div>
-  );
-}
-
-/** The same plan as dates and its history. */
-export function Other({ tabs = ["timeline", "history"], ...ctx }: Ctx & { tabs?: ViewTab[] }) {
-  const { p } = ctx;
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<ViewTab>(tabs[0]);
-  return (
-    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>{tabs[0] === "map" ? "Map, timeline" : "Timeline"} and history</summary>
-      {open && <div style={{ marginTop: 12 }}><Views name={p.name} members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline} tabs={tabs} view={tab} onView={setTab} detail={(id, close) => <TaskPanel {...ctx} id={id} close={close} />} /></div>}
-    </details>
   );
 }

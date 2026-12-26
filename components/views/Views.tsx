@@ -1,21 +1,18 @@
 "use client";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { Mark, Pop } from "@/components/kit";
+import { Pop } from "@/components/kit";
 import { dayOf } from "@/lib/client";
 import type { Person } from "@/lib/layout";
-import { isTardy } from "@/lib/rules";
 import type { HistoryEvent, ProfessorTask } from "@/lib/types";
 import { DayGrid } from "../draw/DayGrid";
 import { HistoryTree } from "../draw/HistoryTree";
-import { type PickTask, TaskMap } from "../draw/TaskMap";
-import { Timeline } from "../draw/Timeline";
+import type { PickTask } from "../draw/TaskMap";
 import { WhoDidWhat } from "../draw/WhoDidWhat";
 import { TaskCard } from "./TaskDetails";
 import css from "./views.module.css";
 
-export type ViewTab = "work" | "activity" | "history" | "map" | "timeline";
+export type ViewTab = "work" | "activity" | "history";
 export type ViewsProps = {
-  name: string;
   members: Person[]; tasks: ProfessorTask[]; events: HistoryEvent[]; created_at: string; deadline: string;
   /** In order. The first one shows when `view` is null or unknown. */
   tabs: ViewTab[];
@@ -24,20 +21,11 @@ export type ViewsProps = {
   work?: ReactNode;
   /** Quiet links or buttons at the end of the tab row. */
   tools?: ReactNode;
-  /** Buttons above the map, such as "Add a task". */
-  mapTools?: ReactNode;
   /** What opens when a task is picked. Defaults to a read-only card. */
   detail?: (id: string, close: () => void) => ReactNode;
 };
 
-const TABS: Record<ViewTab, string> = { work: "Your work", map: "Map", timeline: "Timeline", activity: "Contributions", history: "History" };
-const LEADS: Record<ViewTab, string> = {
-  work: "",
-  map: "One branch per person, with their confirmed and agreed hours. Pick any task to open it.",
-  timeline: "Each bar runs from the start date through the due date. Thinner bars show subtasks.",
-  activity: "Hours are estimates the group agreed on. A teammate or AI checks each task, and nobody confirms their own work.",
-  history: "Each branch starts when someone adds proof, and joins the group's line again when a teammate confirms it.",
-};
+const TABS: Record<ViewTab, string> = { work: "Your work", activity: "Contributions", history: "History" };
 
 type Opened = { id: string; from: Element } | null;
 
@@ -57,7 +45,7 @@ export function TaskPop({ open, close, tasks, children }: { open: Opened; close:
 }
 
 /** One project, seen several ways. */
-export function Views({ name, members, tasks, events, created_at, deadline, tabs, view, onView, work, tools, mapTools, detail }: ViewsProps) {
+export function Views({ members, tasks, events, created_at, deadline, tabs, view, onView, work, tools, detail }: ViewsProps) {
   const tab = tabs.find((t) => t === view) ?? tabs[0];
   const { open, pick, close } = useTaskPop();
   const id = useId();
@@ -65,7 +53,6 @@ export function Views({ name, members, tasks, events, created_at, deadline, tabs
   // Nothing that the arrow keys bring up moves.
   const [still, setStill] = useState(false);
   const from = dayOf(created_at);
-  const selected = open?.id ?? null;
 
   // On a phone the tabs scroll sideways. Keep the current one in sight without moving the page.
   useEffect(() => {
@@ -94,20 +81,15 @@ export function Views({ name, members, tasks, events, created_at, deadline, tabs
         <div className="tabs" role="tablist" aria-label="Views" ref={list} onKeyDown={keys}>
           {tabs.map((t) => <button key={t} id={`${id}-${t}`} type="button" className="tab" role="tab" aria-selected={t === tab} aria-controls={`${id}-panel`} tabIndex={t === tab ? 0 : -1} onClick={() => { setStill(false); close(); onView(t); }}>{TABS[t]}</button>)}
         </div>
-        {(tools || (tab === "map" && mapTools)) && <div className={css.tools}>{tab === "map" && mapTools}{tools}</div>}
+        {tools && <div className={css.tools}>{tools}</div>}
       </div>
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} className={`${css.panel}${still ? " still" : ""}`}>
         {tab === "work" && work}
-        {LEADS[tab] && <p className={`muted ${css.lead}`}>{LEADS[tab]}</p>}
-        {tab === "map" && <TaskMap name={name} members={members} tasks={tasks} selected={selected} onPick={pick} />}
-        {tab === "timeline" && <Timeline members={members} tasks={tasks} from={from} to={deadline} selected={selected} onPick={pick} />}
-        {(tab === "map" || tab === "timeline") && <StatusKey tasks={tasks} />}
         {tab === "activity" && (
           <>
             <WhoDidWhat members={members} tasks={tasks} onPick={pick} />
             <div className={css.who}>
               <h2>Day by day</h2>
-              <p className="muted prose">More lines mean more confirmed hours on the day proof was added.</p>
               <DayGrid members={members} tasks={tasks} from={from} to={deadline} />
             </div>
           </>
@@ -118,18 +100,5 @@ export function Views({ name, members, tasks, events, created_at, deadline, tabs
         {(task) => (detail ? detail(task.id, close) : <TaskCard task={task} tasks={tasks} members={members} />)}
       </TaskPop>
     </div>
-  );
-}
-
-function StatusKey({ tasks }: { tasks: ProfessorTask[] }) {
-  return (
-    <ul className={css.key} aria-label="What the patterns mean">
-      <li><Mark kind="done" label="" />Confirmed</li>
-      <li><Mark kind="submitted" label="" />Waiting for a check</li>
-      <li><Mark kind="todo" label="" />Not done yet</li>
-      <li><Mark kind="late" label="" />Overdue</li>
-      <li><Mark kind="new" label="" />Not agreed yet</li>
-      {tasks.some((t) => t.status !== "todo" && isTardy(t)) && <li><Mark kind="done" tardy label="" />Handed in late</li>}
-    </ul>
   );
 }

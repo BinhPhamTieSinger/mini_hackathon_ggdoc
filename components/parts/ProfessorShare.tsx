@@ -4,10 +4,6 @@ import type { Ctx } from "@/components/project/ctx";
 import { CopyButton, Icon } from "@/components/kit";
 import { hatch, line } from "@/lib/sketch";
 import css from "../Professor.module.css";
-import { WhoDidWhat } from "../draw/WhoDidWhat";
-
-const SEES = ["Every task, with its owner, dates and hours", "The proof, its rating and the check notes", "The history, with dates and times"];
-const NEVER = ["What you said about your strengths", "The reasons behind each assignment", "Why work was sent back"];
 
 /** A person standing by, one hand on the frame. */
 export function Figure({ height = 120 }: { height?: number }) {
@@ -35,8 +31,8 @@ export default function ProfessorShare({ p }: Ctx) {
   return (
     <div className={css.share}>
       <div className={css.intro}>
-        <h1>A window for your professor</h1>
-        <p className="lead">Anyone with this link can look in. Nobody can change anything through it, and no account is needed.</p>
+        <h1>A link for your professor</h1>
+        <p className="lead">It shows the work. Nobody can change anything through it.</p>
       </div>
       <div className={css.linkbox}>
         <input className="input" readOnly value={url} aria-label="Professor link" onFocus={(e) => e.target.select()} />
@@ -45,23 +41,6 @@ export default function ProfessorShare({ p }: Ctx) {
           <a className="btn quiet" href={`/v/${p.view_token}`} target="_blank" rel="noopener"><Icon name="out" />Open it in a new tab</a>
         </div>
       </div>
-      <div className={css.view} aria-hidden="true" inert>
-        <h2>What it looks like</h2>
-        <WhoDidWhat members={p.members} tasks={p.tasks} />
-      </div>
-      <div className={css.lists}>
-        <List title="What they see" items={SEES} icon="check" />
-        <List title="What they never see" items={NEVER} icon="close" />
-      </div>
     </div>
-  );
-}
-
-function List({ title, items, icon }: { title: string; items: string[]; icon: "check" | "close" }) {
-  return (
-    <section>
-      <h2>{title}</h2>
-      <ul>{items.map((x) => <li key={x}><Icon name={icon} size={18} />{x}</li>)}</ul>
-    </section>
   );
 }

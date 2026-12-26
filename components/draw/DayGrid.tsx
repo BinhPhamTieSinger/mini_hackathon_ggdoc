@@ -46,12 +46,10 @@ export function DayGrid({ members, tasks, from, to }: Props) {
     return () => observer.disconnect();
   }, []);
   const narrow = width < 680;
-  const names = narrow ? 68 : 100;
-  const capacity = Math.max(1, Math.floor((width - names) / (narrow ? 44 : 34)));
-  const split = count > capacity && count <= capacity * 2;
-  const columns = split ? Math.ceil(count / 2) : count;
-  const size = Math.min(60, Math.max(narrow ? 44 : 34, (width - names) / columns));
-  const scroll = columns > capacity;
+  const names = narrow ? 58 : 84;
+  // Small on purpose: it shows the rhythm, and each square opens the details.
+  const size = Math.min(28, Math.max(24, (width - names) / count));
+  const scroll = names + count * size > width + 1;
   useLayoutEffect(() => {
     if (scroll && nowAt >= 0) viewport.current!.scrollLeft = nowAt * size - (width - names) * .7;
   }, [nowAt, scroll, width, names, size]);
@@ -63,18 +61,16 @@ export function DayGrid({ members, tasks, from, to }: Props) {
   return <div className={css.root}>
     <TipGroup>
       <div className={css.scroll} ref={viewport} role="region" aria-label="Daily activity" tabIndex={scroll ? 0 : undefined}>
-        {(split ? [0, columns] : [0]).map(start => {
-          const panel = days.slice(start, start + columns);
-          return <div key={start} className={css.grid} style={{ gridTemplateColumns: names + "px repeat(" + panel.length + ", " + size + "px)" }}>
+          <div className={css.grid} style={{ gridTemplateColumns: names + "px repeat(" + count + ", " + size + "px)" }}>
             <span />
-            {panel.map((d,i) => {
+            {days.map((d,i) => {
               const monday = new Date(d+"T00:00:00Z").getUTCDay() === 1;
-              const label = d === now ? "Today" : (monday || (i === 0 && !panel.slice(1,3).some(day => new Date(day+"T00:00:00Z").getUTCDay() === 1))) && (nowAt < 0 || Math.abs(nowAt-start-i) > 1) ? shortDate(d) : "";
+              const label = d === now ? "Today" : (monday || (i === 0 && !days.slice(1,4).some(day => new Date(day+"T00:00:00Z").getUTCDay() === 1))) && (nowAt < 0 || Math.abs(nowAt-i) > 2) ? shortDate(d) : "";
               return <span key={d} className={`small ${css.date}`} aria-current={d === now ? "date" : undefined}>{label}</span>;
             })}
             {people.map(({ member, mine }) => <Fragment key={member.id}>
-              <div className={css.name} title={member.name}><Tag person={color(member.id)} size={narrow ? "small" : "hand"}>{member.name}</Tag></div>
-              {panel.map(d => {
+              <div className={css.name} title={member.name}><Tag person={color(member.id)} size="small">{member.name}</Tag></div>
+              {days.map(d => {
                 const sent = mine.filter(t => t.submitted === d);
                 const due = mine.filter(t => t.status === "todo" && !t.pending && t.due_date === d);
                 const done = sent.filter(t => t.status === "done");
@@ -94,8 +90,7 @@ export function DayGrid({ members, tasks, from, to }: Props) {
                 return <Tip key={d} text={<span className="brief">{title}{"\n"}{text}</span>}>{button}</Tip>;
               })}
             </Fragment>)}
-          </div>;
-        })}
+          </div>
       </div>
     </TipGroup>
     <Pop title={detail?.title ?? ""} anchor={detail?.anchor} open={!!detail} onOpenChange={open => { if (!open) setDetail(null); }}>

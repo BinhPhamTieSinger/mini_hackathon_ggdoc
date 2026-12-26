@@ -30,21 +30,20 @@ flowchart LR
 1. **Create.** The leader adds the deadline and the assignment, by pasting it or from a PDF.
 2. **Join.** Teammates scan a QR code. Nobody needs an account.
 3. **Divide.** AI lists the tasks and gives each one an owner, using what people are good at and want to learn. Plain code adds up the hours, and asks AI to try again if anyone is more than 20% from the average.
-4. **Agree.** The plan locks only when every member has accepted the same version.
-5. **Prove.** The owner uploads a file or photo, or adds a link. AI confirms work it can read and that covers the task. A teammate checks the rest.
-6. **Show.** The professor opens a read-only link and sees who did what, and what needs a second look. No login needed.
+4. **Agree.** Everyone sees the plan on one map. It locks only when every member has accepted the same version.
+5. **Work.** Everyone sees their next task first. The owner uploads a file or photo, or adds a link. AI confirms work it can read and that covers the task. A teammate checks the rest.
+6. **Professor.** The professor opens a read-only link and sees who did what, and what needs a second look. No login needed.
 
 ## Core features
 
 ### See the whole project
 
-| View | What it shows |
+| Where | What it shows |
 | --- | --- |
-| **Your work** | Your next task first, with the ones after it right below. When you hand one in, the following one moves up |
-| **Contributions** | Who did what, in confirmed hours, plus one square per person per day like on GitHub |
-| **History** | A Git-style tree of every proof added, sent back and confirmed |
-| **Map** | The project in the middle, one branch per person, and their tasks at the ends. A shared task has a line to everyone on it |
-| **Timeline** | A Gantt chart with subtasks and today's date |
+| **Agree** | One map: the project in the middle, a branch per person with their hours, and their tasks at the ends. Zoom in or out with the buttons or a trackpad pinch, and click a task to see why it went to that person |
+| **Work**, Your work | Your next task first, with the ones after it right below, then what others need from you. When you hand one in, the following one moves up |
+| **Work**, Contributions | Who did what, in confirmed hours, and a small square per person per day like on GitHub |
+| **Work**, History | A Git-style tree of every proof added, sent back and confirmed |
 
 Each person has one color everywhere. Dense lines mean confirmed, light lines mean waiting for a check, and plain means not done yet. A red outline is overdue, a red corner was handed in late, and yellow with a dotted edge isn't agreed yet.
 
@@ -68,7 +67,7 @@ The professor's page has two parts. **Who did what** has one row per student, an
 
 Late, thin and AI flags stay after the work is confirmed. The owner can hand in thin or AI-flagged work again. There are no grades, scores or rankings, and students are always listed in group order.
 
-![Activity squares for each person](docs/images/activity.jpg)
+![Day by day: a small square per person per day, with denser lines for more confirmed hours](docs/images/activity.jpg)
 
 ### Hand in real work
 
