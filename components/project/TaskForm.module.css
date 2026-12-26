@@ -1,0 +1,20 @@
+.form { display: grid; gap: 18px; min-width: 0; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 18px 16px; align-items: end; }
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr)); gap: 18px 16px; }
+.form textarea { min-height: 104px; }
+
+/* Hours, with a button on each side */
+.step { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; border: 2px solid transparent; border-image: var(--o-field) 18 / 18px / 7px stretch; background: var(--paper); }
+.step:focus-within { border-image-source: var(--o-blue); }
+.step button { display: grid; place-items: center; min-height: 40px; color: var(--line-ink); }
+.step button svg { transition: transform var(--press) var(--out); }
+.step button:active svg { transform: scale(.97); }
+.step button:disabled { color: var(--line-pale); cursor: not-allowed; }
+.value { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding-inline: 4px; border-inline: 1.5px solid var(--line-field); }
+.value input { width: 3ch; min-width: 0; padding: 0; border: 0; outline: 0; background: none; text-align: right; font: 400 24px/30px var(--hand), cursive; appearance: textfield; -moz-appearance: textfield; }
+.value input::-webkit-inner-spin-button, .value input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+
+.people { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 4px; }
+.people label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; cursor: pointer; }
+.people input { margin: 0; }
+.last { margin-left: auto; }

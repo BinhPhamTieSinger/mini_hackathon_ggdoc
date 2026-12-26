@@ -1,0 +1,52 @@
+.tick { display: grid; gap: 28px; min-width: 0; }
+.top { display: grid; gap: 8px; min-width: 0; }
+.back { justify-self: start; }
+
+.work { display: grid; gap: 40px; min-width: 0; }
+.column { display: grid; gap: 40px; min-width: 0; align-content: start; }
+.block { display: grid; gap: 14px; min-width: 0; }
+.block > * { min-width: 0; }
+.cards { display: grid; gap: 16px; min-width: 0; }
+.cards > * { min-width: 0; }
+
+.rows > li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; padding: 14px 0 18px; background: var(--rule-pale) 0 100% / 100% 5px no-repeat; }
+.rows > li:first-child { padding-top: 4px; }
+.rows > li > svg { margin-top: 2px; }
+.row { display: grid; gap: 4px; min-width: 0; }
+.rated { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+
+/* Under the small plan: an arrow to what's new, and what the patterns mean */
+.legend { display: flex; justify-content: flex-end; gap: 16px; padding-top: 14px; }
+.arrow { flex: none; margin: -4px auto 0 56px; }
+.key { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; line-height: 18px; }
+.key li { display: flex; align-items: center; gap: 7px; }
+.hint { max-width: 358px; display: grid; gap: 10px; }
+
+/* One task in steps. The parts are as wide as their hours. */
+.steps { display: grid; gap: 20px; }
+.facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 32px; }
+.facts > :first-child { flex: 1 1 260px; }
+.dl { display: flex; flex-wrap: wrap; gap: 12px 28px; }
+.dl > div { display: grid; gap: 6px; align-content: start; }
+.dl dt { font-size: 13px; line-height: 18px; color: var(--graphite); }
+.measure { display: none; }
+.parts { display: grid; gap: 16px; }
+.part { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; align-items: center; }
+.piece { min-height: 52px; padding: 8px 10px; background: var(--person-pale); border: 2px solid transparent; border-image: var(--o-ink) 18 / 18px / 7px stretch; font: 400 17px/22px var(--hand), cursive; white-space: nowrap; }
+.piece[data-done="true"] { background: var(--person); }
+
+.empty { max-width: 46ch; }
+
+@container main (min-width: 800px) {
+  .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 40px 48px; align-items: start; }
+  .measure { display: flex; align-items: center; gap: 14px; }
+  .measure::before, .measure::after { content: ""; flex: 1; height: 14px; background: linear-gradient(var(--line-pencil), var(--line-pencil)) 0 0 / 1.5px 100% no-repeat, var(--rule-pencil) 0 50% / 100% 5px no-repeat; }
+  .measure::after { background-position: 100% 0, 0 50%; }
+  .parts { display: flex; gap: 12px; }
+  .part { flex: var(--h) 1 0; min-width: 96px; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; align-content: start; }
+  .steps { padding: 24px; }
+}
+@media (max-width: 719px) {
+  .tick { gap: 24px; }
+  .block { gap: 12px; }
+}

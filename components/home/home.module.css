@@ -1,0 +1,66 @@
+.hero h1, .spread h2, .how h2 { font: 400 clamp(34px, 4.4vw, 64px)/1.08 var(--hand); }
+.hero { padding-bottom: 12px; }
+.hero p { max-width: 560px; }
+.actions { display: flex; flex-wrap: wrap; gap: 14px; }
+.sample, .spread > * { min-width: 0; }
+.sample figcaption { margin-bottom: 12px; }
+.notes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6%; padding: 20px 4% 0; }
+.notes > div { position: relative; max-width: 180px; }
+.notes svg { position: absolute; bottom: 100%; width: 85px; left: 0; pointer-events: none; }
+.below { display: grid; gap: clamp(48px,7vw,108px); margin-top: clamp(48px,7vw,108px); grid-template-columns: minmax(0,1fr); }
+.spread { display: grid; grid-template-columns: 290px minmax(0,1fr); align-items: start; gap: 62px; }
+.spread h2 { font-size: clamp(34px, 3vw, 44px); }
+.steps { margin: -36px -32px -64px -40px; }
+.steps p { display: none; }
+.steps ol { display: flex; overflow-x: auto; scroll-snap-type: x proximity; }
+.steps li { position: relative; flex: 1 0 162px; isolation: isolate; scroll-snap-align: start; }
+.steps i { position: absolute; inset: 0 -3% 0 0; z-index: -1; mask: url("/draw/sky.webp") center / 100% 100% no-repeat; }
+.steps svg { width: 100%; }
+.how { counter-reset: step; display: grid; gap: 38px; margin-top: 32px; }
+.how li { position: relative; display: grid; gap: 18px; }
+.how h2 { font-size: 32px; }
+.number { display: none; }
+.explain { display: grid; grid-template-columns: minmax(0,460px) minmax(0,1fr); gap: 16%; align-items: center; }
+.annotation { color: var(--blue); position: relative; max-width: 280px; }
+.annotation::before { content: ""; position: absolute; width: 9vw; right: calc(100% + 12px); top: 60%; height: 5px; background: var(--rule-ink) center/100% 100%; transform: rotate(-16deg); }
+.changes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 25px 32px; position: relative; padding: 36px 6% 36px 3%; }
+.changes:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(2,minmax(0,1fr)); max-width: 760px; }
+.changes svg { position: absolute; inset: 0 0 0 -52px; width: calc(100% + 52px); max-width: none; height: 100%; pointer-events: none; }
+.changes h3 { margin-bottom: 4px; }
+@media (max-width:1079px) {
+  .spread { grid-template-columns: minmax(0,1fr); gap: 20px; }
+  .steps { margin: -12px calc(-1 * var(--page)) -48px; }
+  .steps p { display: block; text-align: center; margin-bottom: 18px; }
+  .number { display: grid; place-items: center; position: absolute; left: -58px; width: 46px; height: 60px; background: var(--paper); border: 2px solid transparent; border-image: var(--o-ink) 18 / 18px / 7px stretch; font: 26px var(--hand); }
+  .how { margin-left: 58px; }
+  .how li::before { content: ""; position: absolute; inset: 0 auto -38px -58px; width: 46px; border: 2px solid transparent; border-image: var(--o-ink) 18 / 18px / 7px stretch; background: linear-gradient(to left,var(--shade) 5px,transparent 5px),var(--paper); }
+  .how li:nth-child(even)::before { left: -50px; width: 40px; }
+  .how li:nth-child(even) .number { width: 40px; }
+  .how li::after { content: ""; position: absolute; inset: 0 auto -38px -78px; width: 78px; z-index: -1; background: var(--sky-create); mask: url("/draw/sky.webp") right / 200px 100% no-repeat; }
+  .how li:nth-child(2)::after { background: var(--sky-join); }
+  .how li:nth-child(3)::after { background: var(--sky-divide); }
+  .how li:nth-child(4)::after { background: var(--sky-agree); }
+  .how li:nth-child(5)::after { background: var(--sky-tick); }
+  .how li:nth-child(6)::after { background: var(--sky-professor); bottom: 0; }
+  .how li:last-child::before { bottom: 0; }
+  .how li:nth-child(even) .number { left: -50px; }
+  .changes svg { left: -12px; width: calc(100% + 12px); }
+}
+@container main (max-width: 840px) {
+  .explain { grid-template-columns: 1fr; gap: 10px; }
+  .annotation::before { display: none; }
+  .changes { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:719px) {
+  .actions { display: grid; }
+  .notes { font-size: 15px; line-height: 19px; padding-inline: 0; gap: 10px; }
+  .notes svg { width: 58px; }
+  .how { margin-top: 16px; }
+  .how h2 { font-size: 25px; }
+  .how :global(.lead) { font-size: 15px; line-height: 22px; }
+  .changes, .changes:has(> :last-child:nth-child(3)) { grid-template-columns: 1fr; padding: 20px 12px 20px 4px; gap: 16px; }
+  .changes svg { display: none; }
+  .changes::before { content: ""; position: absolute; inset: 0 0 0 -10px; border: 2px solid transparent; border-image: var(--o-red) 18 / 18px / 7px stretch; }
+  .changes h3 { font-size: 19px; line-height: 22px; }
+  .changes p { font: 14px/20px var(--sans); }
+}

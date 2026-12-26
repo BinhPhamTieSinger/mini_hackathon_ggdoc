@@ -1,0 +1,91 @@
+/* The frame around every page: sky, tower, title block. */
+.shell, .page { position: relative; max-width: 1440px; min-height: 100dvh; margin: 0 auto; padding: 40px 32px 64px 40px; }
+.shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 62px; align-items: start; }
+.main { container: main / inline-size; min-width: 0; display: grid; gap: 24px; align-content: start; min-height: calc(100dvh - 104px); }
+.main > :global(.bar) { align-self: end; }
+.side { position: relative; display: grid; justify-items: start; }
+.side > a { margin-top: -3px; }
+.top { display: none; }
+.narrow { display: none; }
+
+/* Sky */
+.back { position: absolute; top: 0; left: 0; width: 100%; z-index: -1; }
+.sky { position: absolute; top: 0; left: 0; z-index: -1; pointer-events: none; }
+.sky > i { position: absolute; transition: background-color var(--move) var(--in-out); -webkit-mask: var(--m) 0 0 / 100% 100% no-repeat; mask: var(--m) 0 0 / 100% 100% no-repeat; }
+.sky > span { position: absolute; width: 42px; height: 42px; margin: -21px 0 0 -21px; will-change: transform; }
+.sky.atTower > i { --m: url("/draw/sky.webp"); left: -35px; top: -34px; width: 420px; height: 541px; }
+.sky.atPhone { width: 100%; height: 175px; overflow: hidden; }
+.sky.atPhone > i { --m: url("/draw/sky-phone.webp"); left: -35px; top: -19px; width: max(442px, 100vw); height: 173px; }
+.sky.atPhone > span { transform-origin: center; }
+.sky.atPhone svg { width: 34px; height: 34px; margin: 4px; }
+.sky.atWide { inset: 0 auto auto 0; width: 100%; display: block; }
+.sky.atWide > i { --m: url("/draw/sky-wide.webp"); left: 0; top: 0; width: 100%; height: 236px; }
+
+/* Tower */
+.tower { position: relative; width: 290px; margin-top: 12px; }
+.tower.big { width: 100%; max-width: 430px; }
+.drawing { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; overflow: visible; pointer-events: none; }
+.tower li { position: absolute; }
+.tower li > a, .tower li > div { position: absolute; inset: 13px 0 0; color: var(--text); text-decoration: none; }
+.tower li > a > svg, .tower li > div > svg { top: -13px; height: calc(100% + 13px); }
+.tower li > a::before { content: ""; position: absolute; inset: 0; }
+.tower li > a:focus-visible { outline: 0; }
+.tower li > a:focus-visible .front { stroke: var(--line-blue); stroke-width: 5; }
+.label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 14px; }
+.move { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.number { font: 400 26px/30px var(--hand), cursive; }
+.name { font-size: 17px; line-height: 24px; font-weight: 400; }
+.words { display: grid; }
+.line { font-size: 13px; line-height: 18px; color: var(--graphite); }
+.count { font-size: 13px; line-height: 18px; color: var(--graphite); white-space: nowrap; }
+.here .label, .here .count, .here .line { color: var(--on-ink); }
+.shut .label, .shut .line { color: var(--graphite); }
+.big .label { padding-left: 16px; }
+.big .move { gap: 14px; }
+@media (hover: hover) and (pointer: fine) {
+  .open > a:hover .front { fill: var(--tint); }
+  .open > a:hover .move { transform: translateX(4px); }
+}
+
+/* Title block, like the one in the corner of a drawing */
+.block { width: 264px; margin-top: 30px; background: var(--paper); border: 2px solid transparent; border-image: var(--o-ink) 18 / 18px / 7px stretch; }
+.block > div { padding: 8px 12px 9px; }
+.block > div + div { background: var(--rule-ink) 0 0 / 100% 5px no-repeat; }
+.block dt { font-size: 13px; line-height: 18px; color: var(--graphite); }
+.block dd { font-weight: 500; line-height: 21px; }
+.block .two { display: grid; grid-template-columns: 1fr 1fr; padding: 0; }
+.two > div { padding: 8px 12px 9px; }
+.two > div + div { border-left: 1.5px solid var(--line-ink); }
+.foot { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 18px; }
+
+/* Pages outside a project */
+.head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; margin-bottom: 10px; }
+.head nav { display: flex; align-items: center; gap: 12px; }
+.beside { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 62px; align-items: start; }
+.content { container: main / inline-size; min-width: 0; display: grid; gap: 24px; align-content: start; }
+
+/* Phone and tablet */
+@media (max-width: 1079px) {
+  .shell, .page { display: block; padding: 12px var(--page) 48px; }
+  .side, .wide { display: none; }
+  .narrow { display: block; }
+  .top { display: flex; align-items: center; justify-content: space-between; min-height: 52px; margin-bottom: 10px; }
+  .beside { display: block; }
+  .main { min-height: calc(100dvh - 130px); }
+}
+@media (max-width: 719px) {
+  .top svg[width="150"], .head svg[width="150"], .menuTop svg[width="150"] { width: 112px; height: 28px; }
+  .shell { padding-bottom: 0; }
+  .main { gap: 20px; }
+}
+
+/* The site links stand where the sun would be. */
+.page .atPhone > span { display: none; }
+
+/* The tower over the whole screen */
+.menu { position: fixed; inset: 0; z-index: 1; overflow: hidden auto; overscroll-behavior: contain; padding: 12px var(--page) 32px; background: var(--sheet); color: var(--text); outline: 0; transition: opacity var(--quick) var(--out), transform var(--quick) var(--out); transform-origin: 100% 0; isolation: isolate; }
+.menu[data-starting-style], .menu[data-ending-style] { opacity: 0; transform: scale(.95); }
+.menuTop { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
+.menuTop button { margin-right: 0; }
+.about { margin-top: 8px; }
+.menu .tower { margin-top: 76px; }

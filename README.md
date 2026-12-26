@@ -4,7 +4,7 @@
 
 Live site: **https://splitty-groups.netlify.app** (choose "Open a sample project" to look around without signing up, and switch between the four members to see what each one can do)
 
-![A project as a map: the project in the middle, one branch per person, and each task coloured by its state](docs/images/map.jpg)
+![A project drawn as a floor plan: one room per person, and more floor space means more hours](docs/images/map.jpg)
 
 ## The problem
 
@@ -40,13 +40,13 @@ flowchart LR
 
 | View | What it shows |
 | --- | --- |
-| **Map** | Project, people, tasks and subtasks as a mind map |
+| **Map** | A floor plan with one room per person. More floor space means more hours |
 | **Timeline** | A Gantt chart with subtasks and today's date |
 | **Activity** | One square per person per day, like GitHub contributions, plus who did what |
 | **History** | A Git-style tree of every proof added, sent back and confirmed |
 | **List** | Every task by person, with its proof |
 
-Green is confirmed, yellow was handed in late, red is overdue, grey is waiting for a check, dashed isn't done, and dotted isn't agreed yet.
+Each person has one color everywhere. Dense lines mean confirmed, light lines mean waiting for a check, and plain means not done yet. A red outline is overdue, a red corner was handed in late, and yellow with a dotted edge isn't agreed yet.
 
 ### Know who really contributed
 
@@ -55,7 +55,7 @@ The professor's page has two parts. **Who did what** has one row per student, an
 ![One row per student: confirmed hours out of agreed hours, and flags that open the work behind them](docs/images/people.jpg)
 
 - **Agreed hours** are what someone first signed up for. Passing a task on doesn't lower them.
-- **Confirmed hours** were checked by a teammate or AI. Hours with thin proof or an AI flag are striped, so they can't look like solid work.
+- **Confirmed hours** were checked by a teammate or AI. Hours with thin proof or an AI flag are listed as flagged next to the total, so they can't look like solid work.
 - **Flags** open the tasks behind them, and each task shows the proof next to what was asked.
 
 | Flag | When it appears |
@@ -125,8 +125,8 @@ This is counting, not judging. It can't tell whether 500 words are good ones, an
 - **Big task?** The leader or the owner can have AI split a task or subtask into 2 to 4 steps for the same person. The total hours stay the same, so the plan stays fair.
 - **Can't do your task?** Ask a teammate to take it over. When they say yes, the hours and the credit move to them, with a new due date if needed.
 - **Someone else did your task?** The leader can move it to them, even after proof was added. The reason, the old due date and what the first owner handed in stay visible to the professor.
-- **Too much for one person?** Several people can share a task. They split its hours evenly, the map connects each of them to it, and someone outside it has to do the check. Someone who shares a task can hand over just their own part.
-- **Missed the due date?** You can still hand it in. The work counts in full, but it stays yellow and is marked as late.
+- **Too much for one person?** Several people can share a task. They split its hours evenly, it appears in each of their rooms, and someone outside it has to do the check. Someone who shares a task can hand over just their own part.
+- **Missed the due date?** You can still hand it in. The work counts in full, but it stays marked as late.
 - **Task no longer needed?** The leader can delete any task or subtask that has no proof, isn't overdue and never changed hands. The deletion stays in the history.
 - **More work turns up?** The leader adds tasks or subtasks at any time. After the lock, each one counts only when its owner agrees.
 - **Someone never answers?** Before the lock, the leader can remove them, and their tasks go back to the list.
@@ -143,7 +143,7 @@ Upload a CV as a PDF or enter a GitHub username. AI suggests skills and a short 
 
 **AI has to show where it found each skill.** It quotes the exact words, and the page underlines them in the student's own text. Plain code checks that those words are really there. If they aren't, the skill is dropped ([`lib/evidence.ts`](lib/evidence.ts)). Tasks work the same way: next to each task, its owner sees the words of theirs that it was matched to. Nobody else receives those words.
 
-<img src="docs/images/evidence.jpg" width="520" alt="A CV with the words behind each skill underlined in green">
+<img src="docs/images/evidence.jpg" width="520" alt="Skills AI found in a CV, next to the CV with the words behind each skill underlined">
 
 ## Where AI is used, and what it costs
 
