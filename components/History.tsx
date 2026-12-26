@@ -28,6 +28,8 @@ function say(e: HistoryEvent, nameOf: (id?: string | null) => string): [string, 
     case "declined": return [`Declined: ${task}`, who];
     case "proof": return [task, `Proof added by ${who}`];
     case "returned": return [task, `Sent back by ${who}`];
+    case "checked": return [task, `First check by ${who}`];
+    case "split": return [`Split into ${n} subtasks: ${task}`, who];
     case "confirmed": return [task, `Confirmed by ${who}`];
   }
 }
@@ -42,7 +44,7 @@ export function History({ members, events }: { members: Person[]; events: Histor
   const y = (i: number) => HEAD + i * ROW + ROW / 2;
   const end = HEAD + shown.length * ROW;
   const width = FIRST + (members.length - 1) * LANE + 16;
-  const onBranch = (e: HistoryEvent) => e.type === "proof" || e.type === "returned";
+  const onBranch = (e: HistoryEvent) => e.type === "proof" || e.type === "returned" || e.type === "checked";
 
   const branches = shown.flatMap((e, i) => {
     if (e.type !== "proof") return [];

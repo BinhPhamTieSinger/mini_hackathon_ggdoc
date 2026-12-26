@@ -1,7 +1,7 @@
 import type { EventType, HistoryEvent, MemberView, Member, ProfessorTask, ProfessorView, Project, Quality, Status, Task } from "./types.ts";
 
 export const FAIR_SHARE = 0.2;
-export const LIMITS = { name: 60, project: 120, brief: 20000, profile: 2000, title: 140, text: 1000, proof: 2000, members: 12, tasks: 60, aiCalls: 30, profileCalls: 36, events: 500, document: 15000 };
+export const LIMITS = { name: 60, project: 120, brief: 20000, profile: 2000, title: 140, text: 1000, proof: 2000, members: 12, tasks: 60, aiCalls: 30, profileCalls: 36, events: 500, document: 8000, note: 300 };
 
 /** Shown instead of an AI reason when a person made the choice. */
 export const BY_LEADER = "Assigned by the leader.";
@@ -57,7 +57,8 @@ export function contribution(members: { id: string; name: string }[], tasks: Pro
       id: m.id, name: m.name, hours: sum(mine), share: all ? sum(mine) / all : 0,
       done: mine.length, total: tasks.filter((t) => t.owner_id === m.id && !t.pending).length,
       quality: rated.length ? rated.reduce((a, t) => a + t.quality!, 0) / rated.length : null,
-      checks: done.filter((t) => t.confirmed_by === m.id).length,
+      checks: done.filter((t) => t.confirmed_by === m.id || t.checks.some((c) => c.by === m.id)).length,
+      thin: mine.filter((t) => thinness(t)).length,
     };
   });
 }
@@ -119,7 +120,58 @@ export function answerTask(p: Project, m: Member, taskId: string, yes: boolean, 
   else Object.assign(t, { owner_id: null, reason: "" });
 }
 
-export function submitProof(p: Project, m: Member, taskId: string, link: unknown, note: unknown, now: string) {
+const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
+export const countWords = (s: string) => [...segmenter.segment(s)].filter((x) => x.isWordLike).length;
+
+/** Words expected for each hour of work: in a written note, and in a linked Google Doc, which holds the work itself. */
+export const WORDS_PER_HOUR = { text: 15, doc: 50 };
+
+type ProofParts = Pick<Task, "estimated_hours" | "proof_type" | "proof_value" | "proof_note" | "proof_words">;
+
+/**
+ * Says when proof is too small for the size of the task. Plain counting, no AI.
+ * It can't tell good work from bad, so it never blocks anyone. It only asks for a second pair of eyes.
+ */
+export function thinness(t: ProofParts): { kind: "text" | "doc" | "link"; have: number; need: number } | null {
+  if (!t.proof_value) return null;
+  const note = countWords(t.proof_note ?? "");
+  const kind = t.proof_type === "text" ? "text" : t.proof_words === null ? "link" : "doc";
+  if (kind === "link") return note ? null : { kind, have: 0, need: 1 };
+  const have = kind === "text" ? countWords(t.proof_value) : t.proof_words! + note;
+  const need = Math.ceil(t.estimated_hours * WORDS_PER_HOUR[kind]);
+  return have < need ? { kind, have, need } : null;
+}
+
+/** Thin proof needs two teammates, or one in a group of two. */
+export const checksNeeded = (members: number) => Math.max(1, Math.min(2, members - 1));
+
+/** Why this person can't split this task, or null when they can. */
+export function splitProblem(p: { locked_at: string | null; tasks: Task[] }, m: { id: string; is_leader: boolean }, t: Task): string | null {
+  if (!p.locked_at && !m.is_leader) return "Only the group leader can change the plan.";
+  if (p.locked_at && t.owner_id !== m.id) return "Only the task owner can split it now.";
+  if (t.pending) return "Agree to this task before you split it.";
+  if (t.status !== "todo") return "This task already has proof.";
+  if (t.parent_id) return "A subtask can't be split again.";
+  if (p.tasks.some((x) => x.parent_id === t.id)) return "This task already has subtasks.";
+  if (t.estimated_hours < 1.5) return "This task is too small to split.";
+  return null;
+}
+
+/** Shares a task's own hours between its parts, in half hours. The main task keeps 0.5 h to put them together, so the total never changes. */
+export function splitHours(total: number, weights: number[]): number[] {
+  const halves = Math.round(total * 2) - 1;
+  const parts = weights.slice(0, halves).map((w) => (w > 0 ? w : 1));
+  if (!parts.length) return [];
+  const sum = parts.reduce((a, b) => a + b, 0);
+  const spare = halves - parts.length; // everyone gets one half hour first
+  const exact = parts.map((w) => (w / sum) * spare);
+  const out = exact.map((x) => 1 + Math.floor(x));
+  const order = exact.map((x, i) => [x % 1, i]).sort((a, b) => b[0] - a[0]);
+  for (let i = 0, left = halves - out.reduce((a, b) => a + b, 0); i < left; i++) out[order[i][1]] += 1;
+  return out.map((x) => x / 2);
+}
+
+export function submitProof(p: Project, m: Member, taskId: string, link: unknown, note: unknown, now: string, docWords: number | null = null) {
   if (!p.locked_at) throw new AppError(409, "Tasks can be finished once everyone accepts the plan.");
   const t = findTask(p, taskId);
   if (t.owner_id !== m.id) throw new AppError(403, "Only the task owner can add proof.");
@@ -132,7 +184,7 @@ export function submitProof(p: Project, m: Member, taskId: string, link: unknown
   if (url && !isWebLink(url)) throw new AppError(400, "Enter a full link that starts with https://");
   Object.assign(t, {
     status: "submitted", proof_type: url ? "link" : "text", proof_value: url || words, proof_note: url && words ? words : null,
-    submitted_at: now, review_note: null,
+    proof_words: url ? docWords : null, checks: [], submitted_at: now, review_note: null,
   });
   log(p, "proof", m, now, about(t));
 }
@@ -140,15 +192,24 @@ export function submitProof(p: Project, m: Member, taskId: string, link: unknown
 /** Strong proof has to be something others can open, plus an explanation. */
 export const canBeStrong = (t: Pick<Task, "proof_type" | "proof_note">) => t.proof_type === "link" && !!t.proof_note;
 
-export function reviewProof(p: Project, m: Member, taskId: string, answer: { quality: unknown } | { fix: unknown }, now: string) {
+export function reviewProof(p: Project, m: Member, taskId: string, answer: { quality: unknown; note?: unknown } | { fix: unknown }, now: string) {
   const t = findTask(p, taskId);
   if (t.owner_id === m.id) throw new AppError(403, "Someone else has to check your task.");
   if (t.status !== "submitted") throw new AppError(409, "This task isn't waiting to be checked.");
   if ("fix" in answer) {
-    const note = typeof answer.fix === "string" ? answer.fix.trim().slice(0, 300) : "";
+    const note = typeof answer.fix === "string" ? answer.fix.trim().slice(0, LIMITS.note) : "";
     if (!note) throw new AppError(400, "Say what needs fixing.");
-    Object.assign(t, { status: "todo", proof_type: null, proof_value: null, proof_note: null, submitted_at: null, review_note: note });
+    Object.assign(t, { status: "todo", proof_type: null, proof_value: null, proof_note: null, proof_words: null, checks: [], submitted_at: null, review_note: note });
     return log(p, "returned", m, now, about(t));
+  }
+  if (thinness(t)) {
+    if (t.checks.some((c) => c.by === m.id)) throw new AppError(409, "You already checked this. Another teammate has to check it too.");
+    const note = typeof answer.note === "string" ? answer.note.trim().slice(0, LIMITS.note) : "";
+    if (countWords(note) < 3) throw new AppError(400, "Say what you opened and what you saw, in a few words.");
+    t.checks.push({ by: m.id, at: now, note });
+    if (t.checks.length < checksNeeded(p.members.length)) return log(p, "checked", m, now, about(t));
+    Object.assign(t, { status: "done", confirmed_by: m.id, confirmed_at: now, quality: 1 });
+    return log(p, "confirmed", m, now, { ...about(t), quality: 1 });
   }
   const quality = Number(answer.quality) as Quality;
   if (![1, 2, 3].includes(quality)) throw new AppError(400, "Say how well the proof shows the work.");
@@ -214,6 +275,8 @@ export function upgrade(p: Project): Project {
     t.parent_id ??= null;
     t.pending ??= false;
     t.proof_note ??= null;
+    t.proof_words ??= null;
+    t.checks ??= [];
     t.quality ??= null;
     t.review_note ??= null;
     t.start_date ??= clampStart(null, t.due_date, from);

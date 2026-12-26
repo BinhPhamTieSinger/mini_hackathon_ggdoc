@@ -18,12 +18,12 @@ export function Contribution({ members, tasks }: { members: Person[]; tasks: Pro
             <span role="cell" className="contrib-name">{r.name}</span>
             <span role="cell" className="contrib-bar"><i style={{ width: `${(r.hours / most) * 100}%` }} /><span>{hoursText(r.hours)} <span className="muted">{Math.round(r.share * 100)}%</span></span></span>
             <span role="cell" data-label="Tasks">{r.done} of {r.total}</span>
-            <span role="cell" data-label="Proof">{r.quality ? <Quality value={r.quality} /> : <span className="muted">None yet</span>}</span>
+            <span role="cell" data-label="Proof">{r.quality ? <span className="row" style={{ gap: 8 }}><Quality value={r.quality} />{r.thin > 0 && <span className="small">{r.thin} thin</span>}</span> : <span className="muted">None yet</span>}</span>
             <span role="cell" data-label="Checked">{r.checks}</span>
           </div>
         ))}
       </div>
-      <p className="small muted prose">Only work a teammate confirmed counts. The percentage is each person&apos;s part of all confirmed hours. Teammates rate how well the proof shows the work, not AI.</p>
+      <p className="small muted prose">Only work a teammate confirmed counts. The percentage is each person&apos;s part of all confirmed hours. Teammates rate how well the proof shows the work, not AI. Thin means the proof is small for the size of the task, so two teammates had to check it.</p>
     </div>
   );
 }

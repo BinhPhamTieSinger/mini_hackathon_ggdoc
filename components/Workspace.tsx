@@ -3,11 +3,12 @@ import QRCode from "qrcode";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { api, dayOf, getToken, hoursText, longDate, names, shortDate, timeLeft } from "@/lib/client";
 import { ordered } from "@/lib/layout";
-import { BY_LEADER, balance, canBeStrong, isOverdue, today } from "@/lib/rules";
+import { docId } from "@/lib/doc";
+import { BY_LEADER, WORDS_PER_HOUR, balance, canBeStrong, checksNeeded, countWords, isOverdue, splitProblem, thinness, today } from "@/lib/rules";
 import type { MemberView, Task } from "@/lib/types";
 import { Icon } from "./icons";
 import { StrengthsForm } from "./StrengthsForm";
-import { CopyLink, Diff, Dots, ErrorNote, Hours, Loading, Mark, Problem, Proof, QUALITY, STATE, Sheet, totalHours } from "./ui";
+import { CopyLink, Diff, Dots, ErrorNote, Hours, Loading, Mark, Problem, Proof, QUALITY, STATE, Sheet, thinText, totalHours } from "./ui";
 import { usePolling } from "./usePolling";
 import { TaskFacts, Views } from "./Views";
 
@@ -280,11 +281,13 @@ function TaskPanel({ id, ...ctx }: Ctx & { id: string }) {
   const t = p.tasks.find((x) => x.id === id)!;
   if (form) return <TaskForm {...ctx} task={form === "edit" ? t : undefined} parent={form === "sub" ? t : undefined} close={() => setForm(null)} />;
   const editable = p.me.is_leader && (!p.locked_at || t.pending);
+  const splittable = !splitProblem(p, p.me, t);
   return (
     <div className="stack-lg">
       <TaskFacts task={t} tasks={p.tasks} members={p.members} />
       {!p.locked_at && <Reason task={t} />}
       {p.locked_at && <TaskActions {...ctx} task={t} />}
+      {splittable && <SplitTask act={ctx.act} task={t} />}
       {p.me.is_leader && (
         <div className="row">
           {!t.parent_id && <button type="button" className="btn" onClick={() => setForm("sub")}><Icon name="plus" />Add a subtask</button>}
@@ -314,13 +317,24 @@ function AcceptBar({ p, act }: Ctx) {
 
 /* After the plan is locked */
 
+function SplitTask({ act, task }: { act: Act; task: Task }) {
+  const { run, busy, error } = useRun();
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <ErrorNote message={error} />
+      <div><button type="button" className="btn" disabled={busy} aria-busy={busy} onClick={() => run(() => act({ action: "split_task", task_id: task.id }))}>{busy ? <><Dots />Splitting</> : "Split into subtasks with AI"}</button></div>
+      <p className="small muted">The {hoursText(task.estimated_hours)} stay the same, shared between 2 to 4 steps for the same person.</p>
+    </div>
+  );
+}
+
 function Progress(ctx: Ctx) {
   const { p, nameOf } = ctx;
   const [url, setUrl] = useState("");
   const [adding, setAdding] = useState(false);
   useEffect(() => setUrl(`${location.origin}/v/${p.view_token}`), [p.view_token]);
   const asked = p.tasks.filter((t) => t.pending && t.owner_id === p.me.id);
-  const check = p.tasks.filter((t) => t.status === "submitted" && t.owner_id !== p.me.id);
+  const check = p.tasks.filter((t) => t.status === "submitted" && t.owner_id !== p.me.id && !t.checks.some((c) => c.by === p.me.id));
   const loose = p.tasks.filter((t) => !t.owner_id);
   const people = [...p.members].sort((a, b) => Number(b.id === p.me.id) - Number(a.id === p.me.id));
   return (
@@ -406,7 +420,7 @@ function TaskActions({ p, act, nameOf, task: t }: Ctx & { task: Task }) {
       {t.status === "todo" && t.review_note && <p className="note"><Icon name="alert" /><span>Sent back: {t.review_note}</span></p>}
       {t.status === "todo" && !mine && <p className="small muted">{STATE[isOverdue(t) ? "late" : "todo"]}</p>}
       {t.status === "todo" && mine && (form === "proof" ? <ProofForm act={act} task={t} close={done} /> : <div><button type="button" className="btn" onClick={() => setForm("proof")} aria-label={`Add proof for ${t.title}`}>Add proof</button></div>)}
-      {t.status === "submitted" && !mine && (form === "confirm" ? <ConfirmForm act={act} task={t} close={done} /> : form === "fix" ? <FixForm act={act} task={t} close={done} /> : (
+      {t.status === "submitted" && !mine && (t.checks.some((c) => c.by === p.me.id) ? <p className="small muted">You checked this. One more teammate has to check it too.</p> : form === "confirm" ? <ConfirmForm act={act} task={t} members={p.members.length} close={done} /> : form === "fix" ? <FixForm act={act} task={t} close={done} /> : (
         <div className="row">
           <button type="button" className="btn primary" onClick={() => setForm("confirm")}><Icon name="check" />Confirm</button>
           <button type="button" className="btn" onClick={() => setForm("fix")}>Return for fixes</button>
@@ -418,14 +432,24 @@ function TaskActions({ p, act, nameOf, task: t }: Ctx & { task: Task }) {
 
 const LEVELS = ["", "The work is done, but the proof says little.", "The proof shows the finished work.", "Anyone could check it: a link and an explanation."];
 
-function ConfirmForm({ act, task, close }: { act: Act; task: Task; close: () => void }) {
+function ConfirmForm({ act, task, members, close }: { act: Act; task: Task; members: number; close: () => void }) {
   const { run, busy, error } = useRun();
+  const id = useId();
   const strong = canBeStrong(task);
   const send = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const quality = new FormData(e.currentTarget).get("quality");
-    void run(() => act({ action: "confirm", task_id: task.id, quality }));
+    const form = new FormData(e.currentTarget);
+    void run(() => act({ action: "confirm", task_id: task.id, quality: form.get("quality"), note: form.get("note") }));
   };
+  const thin = thinText(task);
+  if (thin) return (
+    <form className="edit" onSubmit={send}>
+      <p className="note"><Icon name="alert" /><span>This proof is thin: {thin}. {checksNeeded(members) > 1 ? "Two teammates have to check it, and it" : "It"} counts as basic. Your name and what you write appear next to it.</span></p>
+      <div className="field"><label htmlFor={id}>What did you open, and what did you see?</label><textarea className="input" id={id} name="note" required maxLength={300} autoFocus style={{ minHeight: 76 }} placeholder="Opened the report. The results section is finished." /></div>
+      <ErrorNote message={error} />
+      <div className="row"><button className="btn primary" disabled={busy}>The work is done</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
+    </form>
+  );
   return (
     <form className="edit" onSubmit={send}>
       <fieldset className="levels">
@@ -463,6 +487,14 @@ function FixForm({ act, task, close }: { act: Act; task: Task; close: () => void
 function ProofForm({ act, task, close }: { act: Act; task: Task; close: () => void }) {
   const { run, busy, error } = useRun();
   const id = useId();
+  const [link, setLink] = useState("");
+  const [note, setNote] = useState("");
+  const url = link.trim();
+  const isDoc = !!docId(url);
+  // Tell the owner while they can still fix it, not after a teammate sends it back.
+  const thin = (url || note.trim()) && !isDoc
+    ? thinness({ estimated_hours: task.estimated_hours, proof_type: url ? "link" : "text", proof_value: url || note, proof_note: url ? note : null, proof_words: null })
+    : null;
   const send = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.currentTarget));
@@ -470,9 +502,13 @@ function ProofForm({ act, task, close }: { act: Act; task: Task; close: () => vo
   };
   return (
     <form className="edit" onSubmit={send}>
-      <div className="field"><label htmlFor={`${id}l`}>Link to the finished work</label><input className="input" id={`${id}l`} name="proof_link" type="url" maxLength={2000} placeholder="https://" /></div>
-      <div className="field"><label htmlFor={`${id}n`}>What did you do?</label><textarea className="input" id={`${id}n`} name="proof_note" maxLength={2000} style={{ minHeight: 96 }} placeholder="Cleaned 64 answers and removed 3 incomplete ones" /></div>
-      <p className="small muted">Fill in both for strong proof. A teammate rates it, and your professor can see it.</p>
+      <div className="field"><label htmlFor={`${id}l`}>Link to the finished work</label><input className="input" id={`${id}l`} name="proof_link" type="url" maxLength={2000} placeholder="https://" value={link} onChange={(e) => setLink(e.target.value)} /></div>
+      <div className="field"><label htmlFor={`${id}n`}>What did you do?</label><textarea className="input" id={`${id}n`} name="proof_note" maxLength={2000} style={{ minHeight: 96 }} placeholder="Cleaned 64 answers and removed 3 incomplete ones" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+      {thin ? (
+        <p className="note"><Icon name="alert" /><span>{thin.kind === "link" ? "Say what you did, so others know what to look for." : `That's ${countWords(note)} of about ${thin.need} words for ${hoursText(task.estimated_hours)} of work. Write more, or add a link to the work.`} You can submit it like this, but it will be marked as thin proof.</span></p>
+      ) : isDoc ? (
+        <p className="small muted">We count the words in the doc, so set it to &quot;Anyone with the link can view&quot;. For {hoursText(task.estimated_hours)} of work we expect at least {Math.ceil(task.estimated_hours * WORDS_PER_HOUR.doc)}.</p>
+      ) : <p className="small muted">Fill in both for strong proof. A teammate rates it, and your professor can see it.</p>}
       <ErrorNote message={error} />
       <div className="row"><button className="btn primary" disabled={busy}>Submit proof</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
     </form>

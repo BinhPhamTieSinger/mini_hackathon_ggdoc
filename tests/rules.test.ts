@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkAssignments, readJson, readProfileAnswer, readTasks, redact } from "../lib/ai.ts";
-import { accept, answerTask, balance, clampDue, clampStart, contribution, isOverdue, isWebLink, memberView, planChanged, professorView, removeMember, reviewProof, statusOf, submitProof, upgrade } from "../lib/rules.ts";
+import { checkAssignments, readJson, readParts, readProfileAnswer, readTasks, redact } from "../lib/ai.ts";
+import { docId } from "../lib/doc.ts";
+import { accept, answerTask, balance, clampDue, clampStart, contribution, isOverdue, isWebLink, memberView, planChanged, professorView, removeMember, reviewProof, splitHours, splitProblem, statusOf, submitProof, thinness, upgrade } from "../lib/rules.ts";
 import { sampleProject } from "../lib/sample.ts";
 
 const ids = { id: "sample-id", join: "j", view: "v", token_hash: "h" };
@@ -10,7 +11,7 @@ const open = () => {
   const p = sampleProject(ids);
   p.locked_at = null;
   for (const m of p.members) m.accepted_at = null;
-  for (const t of p.tasks) Object.assign(t, { status: "todo", pending: false, quality: null, proof_type: null, proof_value: null, proof_note: null, submitted_at: null, confirmed_by: null, confirmed_at: null });
+  for (const t of p.tasks) Object.assign(t, { status: "todo", pending: false, quality: null, proof_type: null, proof_value: null, proof_note: null, proof_words: null, checks: [], submitted_at: null, confirmed_by: null, confirmed_at: null });
   return p;
 };
 const fails = (run: () => unknown, status: number) => assert.throws(run, (e: { status?: number }) => e.status === status);
@@ -67,10 +68,10 @@ test("done needs proof from the owner and a check by someone else", () => {
   fails(() => reviewProof(p, other, t.id, { fix: " " }, NOW), 400);
   reviewProof(p, other, t.id, { fix: "The table is missing" }, NOW);
   assert.deepEqual([t.status, t.proof_value, t.review_note], ["todo", null, "The table is missing"]);
-  submitProof(p, owner, t.id, "https://example.com/a", "", NOW);
+  submitProof(p, owner, t.id, "", "word ".repeat(40), NOW);
   assert.equal(t.review_note, null);
   for (const quality of [0, 4, "x", undefined]) fails(() => reviewProof(p, other, t.id, { quality }, NOW), 400);
-  fails(() => reviewProof(p, other, t.id, { quality: 3 }, NOW), 400); // a bare link can't be strong
+  fails(() => reviewProof(p, other, t.id, { quality: 3 }, NOW), 400); // strong needs a link too
   reviewProof(p, other, t.id, good, NOW);
   assert.deepEqual([t.status, t.confirmed_by, t.quality], ["done", other.id, 2]);
   assert.deepEqual(p.events.slice(-4).map((e) => e.type), ["proof", "returned", "proof", "confirmed"]);
@@ -126,7 +127,9 @@ test("contribution counts only confirmed work and adds up to the whole", () => {
   const c = contribution(p.members, p.tasks);
   assert.deepEqual(c.map((x) => x.id), p.members.map((m) => m.id));
   assert.ok(Math.abs(c.reduce((a, x) => a + x.share, 0) - 1) < 1e-9);
-  assert.equal(c.reduce((a, x) => a + x.checks, 0), p.tasks.filter((t) => t.status === "done").length);
+  // The one thin proof was checked by two people, every other task by one.
+  assert.equal(c.reduce((a, x) => a + x.checks, 0), p.tasks.filter((t) => t.status === "done").length + 1);
+  assert.deepEqual(c.map((x) => x.thin), [0, 0, 0, 1]);
   assert.ok(contribution(p.members, []).every((x) => x.share === 0 && x.quality === null));
 });
 
@@ -134,7 +137,7 @@ test("projects saved before this version still open", () => {
   const p = JSON.parse(JSON.stringify(sampleProject(ids)));
   delete p.events;
   delete p.profile_calls;
-  for (const t of p.tasks) for (const k of ["parent_id", "pending", "proof_note", "quality", "review_note", "start_date"]) delete t[k];
+  for (const t of p.tasks) for (const k of ["parent_id", "pending", "proof_note", "quality", "review_note", "start_date", "proof_words", "checks"]) delete t[k];
   upgrade(p);
   assert.ok(p.events.length > 5 && p.profile_calls === 0);
   for (const t of p.tasks) assert.ok(t.start_date <= t.due_date && t.pending === false && t.parent_id === null);
@@ -150,6 +153,7 @@ test("contact details are removed before a CV reaches the AI, and its answer is 
   const out = redact("An, an.nguyen@example.com, +84 912 345 678, 0912.345.678. Python 3.12, 2021 - 2024");
   assert.ok(!/example|912|345/.test(out), out);
   assert.ok(out.includes("Python 3.12") && out.includes("2021 - 2024"));
+  assert.equal(redact("An Nguyen\n12 Example Street, District 1\nPython").replace(/\s+/g, " "), "An Nguyen Python");
   assert.deepEqual(readProfileAnswer({ skills: ["Python", "Python", 4, " "], summary: 9 }), { skills: ["Python"], summary: "" });
   assert.deepEqual(readProfileAnswer(null), { skills: [], summary: "" });
 });
@@ -203,4 +207,87 @@ test("overdue means past due with no proof, and never on the due day itself", ()
 test("AI answers wrapped in a code fence are still read", () => {
   assert.deepEqual(readJson('Here you go:\n```json\n{"tasks":[]}\n```'), { tasks: [] });
   assert.throws(() => readJson("sorry, no"));
+});
+
+const TWO_SENTENCES = "I wrote the whole results section last night. It covers price, distance and taste.";
+const proof = (estimated_hours: number, link: string | null, note: string | null, proof_words: number | null = null) =>
+  thinness({ estimated_hours, proof_type: link ? "link" : "text", proof_value: link ?? note, proof_note: link ? note : null, proof_words });
+
+test("two sentences for four hours of work is thin, and so is a nearly empty doc", () => {
+  assert.deepEqual(proof(4, null, TWO_SENTENCES), { kind: "text", have: 14, need: 60 });
+  assert.equal(proof(0.5, null, TWO_SENTENCES), null);
+  assert.equal(proof(4, null, "word ".repeat(60)), null);
+  assert.equal(proof(4, "https://example.com", null)?.kind, "link");
+  assert.equal(proof(4, "https://example.com", "Charts are on page 2"), null);
+  assert.deepEqual(proof(4, "https://docs.google.com/x", "All done", 20), { kind: "doc", have: 22, need: 200 });
+  assert.equal(proof(4, "https://docs.google.com/x", null, 900), null);
+  assert.equal(proof(1, null, "Tôi đã viết xong phần kết quả, gồm giá, khoảng cách, vị và quảng cáo."), null);
+});
+
+test("one friend can't wave thin proof through", () => {
+  const p = sampleProject(ids);
+  const t = p.tasks.find((x) => x.status === "todo" && x.owner_id === "huy" && x.estimated_hours === 3)!;
+  const [minh, lan, huy, trang] = p.members;
+  submitProof(p, huy, t.id, "", TWO_SENTENCES, NOW);
+  fails(() => reviewProof(p, lan, t.id, { quality: 3 }, NOW), 400);
+  fails(() => reviewProof(p, lan, t.id, { quality: 3, note: "ok" }, NOW), 400);
+  fails(() => reviewProof(p, huy, t.id, { quality: 1, note: "I checked it myself" }, NOW), 403);
+  reviewProof(p, lan, t.id, { quality: 3, note: "Read the results section" }, NOW);
+  assert.equal(t.status, "submitted");
+  fails(() => reviewProof(p, lan, t.id, { quality: 3, note: "Read it once more" }, NOW), 409);
+  reviewProof(p, trang, t.id, { fix: "Only one paragraph is there" }, NOW);
+  assert.deepEqual([t.status, t.checks.length], ["todo", 0]);
+  submitProof(p, huy, t.id, "", TWO_SENTENCES, NOW);
+  reviewProof(p, lan, t.id, { quality: 3, note: "Read the results section" }, NOW);
+  reviewProof(p, minh, t.id, { quality: 3, note: "Opened the report too" }, NOW);
+  assert.deepEqual([t.status, t.quality, t.confirmed_by], ["done", 1, "minh"]);
+  assert.equal(professorView(p).tasks.find((x) => x.id === t.id)!.checks.length, 2);
+});
+
+test("a group of two needs only the other person for thin proof", () => {
+  const p = sampleProject(ids);
+  p.members = p.members.filter((m) => m.id === "huy" || m.id === "lan");
+  const t = p.tasks.find((x) => x.status === "todo" && x.owner_id === "huy")!;
+  submitProof(p, p.members.find((m) => m.id === "huy")!, t.id, "", "Done", NOW);
+  reviewProof(p, p.members.find((m) => m.id === "lan")!, t.id, { quality: 2, note: "Looked at the slides" }, NOW);
+  assert.deepEqual([t.status, t.quality], ["done", 1]);
+});
+
+test("splitting a task never changes its total hours", () => {
+  for (const total of [1.5, 2, 3.5, 4, 40]) for (const w of [[1, 1], [9, 1, 1], [0, -3, 2, 5], [40, 40, 40, 40]]) {
+    const h = splitHours(total, w);
+    assert.equal(h.reduce((a, b) => a + b, 0) + 0.5, total, `${total} ${w} ${h}`);
+    assert.ok(h.every((x) => x >= 0.5 && Number.isInteger(x * 2)));
+  }
+  const p = sampleProject(ids);
+  const t = p.tasks.find((x) => x.title === "Write the results and recommendations")!;
+  const parts = readParts({ tasks: [{ title: "A", estimated_hours: 9, due_date: "2099-01-01" }, { title: "B", estimated_hours: 1, due_date: "2000-01-01" }, { title: "" }] }, t);
+  assert.equal(parts.length, 2);
+  assert.ok(parts.every((x) => x.due_date <= t.due_date && x.start_date <= x.due_date));
+  assert.deepEqual(readParts("junk", t), []);
+});
+
+test("only the right person can split, and only an open main task of a useful size", () => {
+  const p = sampleProject(ids);
+  const [minh, , huy, trang] = p.members;
+  const free = p.tasks.find((x) => x.title === "Check all citations")!;
+  assert.equal(splitProblem(p, trang, free), null);
+  assert.ok(splitProblem(p, minh, free)); // the leader can't change someone's agreed task
+  assert.ok(splitProblem(p, huy, p.tasks.find((x) => x.title === "Write the results and recommendations")!)); // already has a subtask
+  assert.ok(splitProblem(p, trang, p.tasks.find((x) => x.id === "t20")!)); // not agreed yet
+  p.locked_at = null;
+  assert.equal(splitProblem(p, minh, free), null);
+  assert.ok(splitProblem(p, trang, free));
+});
+
+test("AI subtasks attach only to a real main task", () => {
+  const list = readTasks({ tasks: [{ title: "Report" }, { title: "Intro", part_of: "Report" }, { title: "Deep", part_of: "Intro" }, { title: "Lost", part_of: "Nothing" }, { title: "Self", part_of: "Self" }] }, "2027-01-10", "2026-12-26");
+  assert.deepEqual(list.map((t) => t.part_of), ["", "Report", "", "", ""]);
+});
+
+test("only Google Docs links are ever opened by the server", () => {
+  const id = "195j9eDD3ccgjQRttHhJPymLJUCOUjs-jmwTrekvdjFE";
+  assert.equal(docId(`https://docs.google.com/document/d/${id}/edit?tab=t.0`), id);
+  assert.equal(docId(`https://docs.google.com/document/u/1/d/${id}`), id);
+  for (const bad of [`http://169.254.169.254/document/d/${id}`, `https://docs.google.com.evil.com/document/d/${id}/`, `https://docs.google.com@evil.com/document/d/${id}/`, `https://docs.google.com/spreadsheets/d/${id}/`, "", null]) assert.equal(docId(bad), null, String(bad));
 });

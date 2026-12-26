@@ -3,7 +3,7 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { hoursText, stamp } from "@/lib/client";
 import { type Kind, kindOf } from "@/lib/layout";
-import { isOverdue } from "@/lib/rules";
+import { isOverdue, thinness } from "@/lib/rules";
 import type { ProfessorTask } from "@/lib/types";
 import { Icon } from "./icons";
 
@@ -141,15 +141,26 @@ export function Diff({ tasks }: { tasks: ProfessorTask[] }) {
   );
 }
 
+/** Plain counting, no AI. It says the proof is small for the task, not that the work is bad. */
+export function thinText(task: Parameters<typeof thinness>[0]): string | null {
+  const t = thinness(task);
+  if (!t) return null;
+  if (t.kind === "link") return "a link with no explanation";
+  return `${t.have} ${t.have === 1 ? "word" : "words"}${t.kind === "doc" ? " in the doc" : ""} for ${hoursText(task.estimated_hours)} of work`;
+}
+
 export function Proof({ task, nameOf }: { task: ProfessorTask; nameOf: (id: string | null) => string }) {
   if (!task.proof_value || !task.submitted_at) return null;
+  const thin = thinText(task);
   return (
     <div className="stack" style={{ gap: 2 }}>
       <div className="proof">
         {task.proof_type === "link" ? <a href={task.proof_value} target="_blank" rel="noopener noreferrer nofollow">{task.proof_value}</a> : task.proof_value}
       </div>
       {task.proof_note && <p className="proof">{task.proof_note}</p>}
+      {thin ? <p className="small"><b className="tag">Thin proof</b> {thin}</p> : task.proof_words !== null && <p className="small muted">The doc had {task.proof_words.toLocaleString("en-US")} words when it was added.</p>}
       {task.quality && <p className="row small" style={{ gap: 8 }}><Quality value={task.quality} />{QUALITY[task.quality]} proof</p>}
+      {task.checks.map((c) => <p key={c.by} className="small">{nameOf(c.by)} checked: {c.note}</p>)}
       <p className="small muted">
         Proof added {stamp(task.submitted_at)}.{" "}
         {task.confirmed_at ? `Confirmed by ${nameOf(task.confirmed_by)}, ${stamp(task.confirmed_at)}.` : "Not confirmed yet."}

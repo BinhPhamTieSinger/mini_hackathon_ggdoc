@@ -23,15 +23,15 @@ const PEOPLE = [
 /** title, owner, hours, due day, day proof was added, confirmed by, proof, skill, reason. Day 0 is the start. */
 type Row = [string, string, number, number, number | null, string | null, string, string, string];
 const ROWS: Row[] = [
-  ["Plan the survey topics", "trang", 1.5, 2, 1, "minh", "Topics agreed: price, distance, taste, ads.", "research", "Good at organizing and research."],
+  ["Plan the survey topics", "trang", 1.5, 2, 1, "minh", "We agreed on four topics: price, distance from class, taste, and ads. Each one gets three questions, and Huy will test the wording first.", "research", "Good at organizing and research."],
   ["Find 5 credible sources", "huy", 2, 4, 3, "trang", "Five sources listed in APA style in our shared notes.", "research", "Reading sources first helps with writing the report."],
   ["Write 12 survey questions", "trang", 2, 4, 4, "huy", "Final questionnaire has 12 questions. Huy and Lan tested it.", "research", "Good at research."],
   ["Build the online survey form", "minh", 1.5, 5, 5, "trang", "Form is live and answers go into one sheet.", "data analysis", "Sets up the data in the format needed later."],
   ["Design the survey poster", "lan", 1.5, 6, 5, "huy", "Poster printed with the QR code.", "design", "Good at design."],
-  ["Put up posters in the library and canteen", "lan", 1, 7, 7, "minh", "Six posters up: three in the library, three in the canteen.", "organizing", "Knows the poster and where it reads best."],
+  ["Put up posters in the library and canteen", "lan", 1, 7, 7, "minh", "Six posters up: three in the library by the main stairs, and three in the canteen next to the tills.", "organizing", "Knows the poster and where it reads best."],
   ["Collect the first 30 responses", "trang", 1.5, 9, 8, "lan", "34 responses so far.", "organizing", "Good at organizing people and schedules."],
   ["Write the introduction", "huy", 1.5, 9, 9, "minh", "Introduction finished, 410 words.", "writing", "Good at writing."],
-  ["Collect the last 30 responses", "trang", 1.5, 12, 11, "lan", "64 responses in total.", "organizing", "Good at organizing people and schedules."],
+  ["Collect the last 30 responses", "trang", 1.5, 12, 11, "lan", "64 responses in total, after a second round in the canteen at lunch on Thursday and Friday. Answers cover all four years, so the sample is balanced.", "organizing", "Good at organizing people and schedules."],
   ["Write the method section", "huy", 1.5, 12, 11, "trang", "Method finished, 370 words.", "writing", "Good at writing."],
   ["Clean the responses", "minh", 2, 13, 13, "huy", "Removed 3 incomplete answers. 61 remain.", "data analysis", "Comfortable with Excel."],
   ["Design the slide template", "lan", 1.5, 14, 14, null, "Template ready with title, chart and quote slides.", "design", "Good at slides."],
@@ -55,7 +55,7 @@ const MORE: Record<string, { start?: number; under?: string; link?: string; qual
   "Collect the first 30 responses": { start: 6, quality: 1 },
   "Write the introduction": { start: 5, quality: 3, link: "https://example.com/report" },
   "Collect the last 30 responses": { start: 9, under: "Collect the first 30 responses", quality: 2 },
-  "Write the method section": { start: 9, quality: 2 },
+  "Write the method section": { start: 9, quality: 2, link: "https://example.com/report" },
   "Clean the responses": { start: 11, quality: 3, link: "https://example.com/clean-data" },
   "Design the slide template": { start: 12, under: "Fill in the slides", link: "https://example.com/slides" },
   "Make 3 charts from the results": { start: 13, link: "https://example.com/charts" },
@@ -66,6 +66,7 @@ const MORE: Record<string, { start?: number; under?: string; link?: string; qual
   "Present the method and results": { start: 22 },
   "Present the recommendations": { start: 22 },
 };
+const THIN = "Collect the first 30 responses";
 const idOf = (title: string) => `t${ROWS.findIndex((r) => r[0] === title) + 1}`;
 
 const START = 16; // the sample project started this many days ago
@@ -84,6 +85,12 @@ export function sampleProject(ids: { id: string; join: string; view: string; tok
       proof_type: !has ? null : link ? "link" : "text",
       proof_value: !has ? null : (link ?? proof),
       proof_note: has && link ? proof : null,
+      proof_words: null,
+      // Four words for 1.5 hours of work: thin, so two teammates had to look and say what they saw.
+      checks: title !== THIN ? [] : [
+        { by: "minh", at: at(sent!, 8), note: "Opened the answer sheet and counted 34 rows." },
+        { by: "lan", at: at(sent!, 11), note: "Checked the dates. All 34 came in this week." },
+      ],
       submitted_at: has ? at(sent, 6 + (i % 3)) : null,
       confirmed_by: by,
       confirmed_at: by && has ? at(sent, 9 + (i % 3)) : null,
@@ -94,7 +101,7 @@ export function sampleProject(ids: { id: string; join: string; view: string; tok
   tasks.push({
     id: "t20", parent_id: idOf("Present the recommendations"), title: "Print handouts for the class", description: "One page with the 3 charts, 40 copies.", skill: "organizing",
     estimated_hours: 0.5, start_date: today(day(23)), due_date: today(day(24)), owner_id: "trang", pending: true, reason: "Assigned by the leader.",
-    status: "todo", proof_type: null, proof_value: null, proof_note: null, submitted_at: null, confirmed_by: null, confirmed_at: null, quality: null, review_note: null,
+    status: "todo", proof_type: null, proof_value: null, proof_note: null, proof_words: null, submitted_at: null, checks: [], confirmed_by: null, confirmed_at: null, quality: null, review_note: null,
   });
   const project: Omit<Project, "events"> = {
     id: ids.id, name: SAMPLE_NAME, brief_text: SAMPLE_BRIEF, deadline: today(day(LENGTH)), created_at: at(0, 9), locked_at: at(1, 10),
@@ -107,6 +114,7 @@ export function sampleProject(ids: { id: string; join: string; view: string; tok
     { at: at(0, 16), type: "divided", by: "minh", by_name: "Minh", count: ROWS.length },
     { at: at(12, 20), type: "proof", by: "minh", by_name: "Minh", task_id: "t11", title: "Clean the responses", owner_id: "minh" },
     { at: at(12, 21), type: "returned", by: "huy", by_name: "Huy", task_id: "t11", title: "Clean the responses", owner_id: "minh" },
+    { at: at(8, 8), type: "checked", by: "minh", by_name: "Minh", task_id: idOf(THIN), title: THIN, owner_id: "trang" },
     { at: at(15, 20), type: "added", by: "minh", by_name: "Minh", task_id: "t20", title: "Print handouts for the class", owner_id: "trang" },
   ];
   return { ...project, events: [...pastEvents(project), ...extra].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) };

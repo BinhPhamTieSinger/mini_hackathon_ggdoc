@@ -2,6 +2,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
 import { hoursText, shortDate } from "@/lib/client";
 import { type Person, kindOf, mapLayout } from "@/lib/layout";
+import { thinness } from "@/lib/rules";
 import type { ProfessorTask } from "@/lib/types";
 import { Icon } from "./icons";
 import { Mark, Quality } from "./ui";
@@ -31,8 +32,9 @@ export function taskLine(t: ProfessorTask): string {
   const h = hoursText(t.estimated_hours);
   if (kind === "new") return `${h}, ${t.owner_id ? "waiting for a yes" : "needs an owner"}`;
   if (kind === "late") return `${h}, overdue since ${shortDate(t.due_date)}`;
-  if (kind === "submitted") return `${h}, proof needs a check`;
-  return kind === "done" ? h : `${h}, due ${shortDate(t.due_date)}`;
+  const thin = !!thinness(t);
+  if (kind === "submitted") return thin ? `${h}, thin proof, needs ${t.checks.length ? "one more check" : "a check"}` : `${h}, proof needs a check`;
+  return kind === "done" ? (thin ? `${h}, thin proof` : h) : `${h}, due ${shortDate(t.due_date)}`;
 }
 
 export function TaskMap({ name, members, tasks, pick }: Props) {

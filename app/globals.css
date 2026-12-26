@@ -377,6 +377,9 @@ button.gantt-row:hover { background: var(--soft); }
   @keyframes slide { from { transform: translateX(32px); opacity: 0; } }
 }
 
+.tag { display: inline-block; margin-right: 4px; padding: 1px 8px; border: 1px solid var(--ink); border-radius: 999px; font-weight: 500; }
+.history .dot.checked { fill: var(--bg); stroke: var(--c2); }
+
 /* Choosing proof quality, reading files */
 .levels { display: grid; gap: 8px; }
 .levels legend { margin-bottom: 8px; }

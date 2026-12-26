@@ -1,8 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { type Profile, assignTasks, listTasks, readProfile } from "./ai.ts";
+import { type Profile, assignTasks, listTasks, readProfile, splitTask } from "./ai.ts";
+import { docWords } from "./doc.ts";
 import {
   AppError, BY_LEADER, LIMITS, accept, answerTask, clampHours, clampStart, findTask, isDate, log, memberView, planChanged, professorView,
-  removeMember, requireLeader, requireUnlocked, reviewProof, submitProof, today,
+  removeMember, requireLeader, requireUnlocked, reviewProof, splitProblem, submitProof, today,
 } from "./rules.ts";
 import { sampleProject } from "./sample.ts";
 import { createProject, loadProject, updateProject } from "./store.ts";
@@ -108,29 +109,68 @@ export async function view(id: string, token: string | null): Promise<MemberView
   return memberView(p, whoIs(p, token));
 }
 
-const blank = {
-  parent_id: null, pending: false, status: "todo", proof_type: null, proof_value: null, proof_note: null,
-  submitted_at: null, confirmed_by: null, confirmed_at: null, quality: null, review_note: null,
-} as const;
+const blank = () => ({
+  parent_id: null, pending: false, status: "todo" as const, proof_type: null, proof_value: null, proof_note: null, proof_words: null,
+  submitted_at: null, checks: [], confirmed_by: null, confirmed_at: null, quality: null, review_note: null,
+});
+
+/** Counts the call before making it, so a shared link can't be used to run up the AI bill. */
+function spendAICall(p: Project) {
+  if (p.ai_calls >= LIMITS.aiCalls) throw new AppError(429, "This project has used all its AI attempts. You can still edit the plan by hand.");
+  p.ai_calls += 1;
+}
 
 async function runAI(id: string, token: string | null, kind: "list_tasks" | "assign_tasks") {
-  // Count the call first, so a shared link can't be used to run up the Gemini bill.
   const { project: before } = await updateProject(id, (p) => {
     requireLeader(whoIs(p, token));
     requireUnlocked(p);
     if (kind === "assign_tasks" && p.tasks.length < p.members.length) throw new AppError(409, "Add at least one task per member first.");
-    if (p.ai_calls >= LIMITS.aiCalls) throw new AppError(429, "This project has used all its AI attempts. You can still edit the plan by hand.");
-    p.ai_calls += 1;
+    spendAICall(p);
   });
   const drafts = kind === "list_tasks" ? await listTasks(before) : null;
   const assignments = kind === "assign_tasks" ? await assignTasks(before) : null;
   return updateProject(id, (p) => {
     requireUnlocked(p);
     if (p.plan_version !== before.plan_version) throw new AppError(409, "The plan or group changed while AI was working. Try again.");
-    if (drafts) p.tasks = drafts.map((d): Task => ({ ...blank, ...d, id: newId(), owner_id: null, reason: "" }));
+    if (drafts) {
+      const ids = new Map<string, string>(); // main task title to ID
+      const made = drafts.map(({ part_of, ...d }) => {
+        const id = newId();
+        if (!part_of && !ids.has(d.title)) ids.set(d.title, id);
+        return { part_of, task: { ...blank(), ...d, id, owner_id: null, reason: "" } as Task };
+      });
+      p.tasks = made.map(({ part_of, task }) => ({ ...task, parent_id: ids.get(part_of) ?? null }));
+    }
     for (const a of assignments ?? []) Object.assign(findTask(p, a.task_id), { owner_id: a.member_id, reason: a.reason });
     planChanged(p);
     log(p, drafts ? "listed" : "divided", whoIs(p, token), new Date().toISOString(), { count: p.tasks.length });
+  });
+}
+
+/** AI breaks one task into steps for the same person. Its total hours stay the same, so nobody has to agree again after the lock. */
+async function runSplit(id: string, token: string | null, taskId: string) {
+  const check = (p: Project) => {
+    const t = findTask(p, taskId);
+    const problem = splitProblem(p, whoIs(p, token), t);
+    if (problem) throw new AppError(409, problem);
+    if (p.tasks.length + 4 > LIMITS.tasks) throw new AppError(409, `A project can have up to ${LIMITS.tasks} tasks.`);
+    return t;
+  };
+  const { project: before } = await updateProject(id, (p) => {
+    check(p);
+    spendAICall(p);
+  });
+  const old = findTask(before, taskId);
+  const parts = await splitTask(before, old);
+  return updateProject(id, (p) => {
+    const t = check(p);
+    const same = (["title", "estimated_hours", "start_date", "due_date", "owner_id"] as const).every((k) => t[k] === old[k]);
+    if (!same) throw new AppError(409, "This task changed while AI was working. Try again.");
+    const subtasks = parts.map((x): Task => ({ ...blank(), ...x, id: newId(), parent_id: t.id, skill: t.skill, owner_id: t.owner_id, reason: t.reason }));
+    t.estimated_hours = 0.5;
+    p.tasks.splice(p.tasks.indexOf(t) + 1, 0, ...subtasks);
+    if (!p.locked_at) planChanged(p);
+    log(p, "split", whoIs(p, token), new Date().toISOString(), { task_id: t.id, title: t.title, owner_id: t.owner_id, count: subtasks.length });
   });
 }
 
@@ -164,7 +204,7 @@ function saveTask(p: Project, me: Member, body: Body, now: string) {
     Object.assign(task, fields);
   } else {
     if (p.tasks.length >= LIMITS.tasks) throw new AppError(409, `A project can have up to ${LIMITS.tasks} tasks.`);
-    task = { ...blank, ...fields, id: newId(), skill: "", reason: owner ? BY_LEADER : "" };
+    task = { ...blank(), ...fields, id: newId(), skill: "", reason: owner ? BY_LEADER : "" };
     p.tasks.push(task);
   }
   if (!locked) {
@@ -189,6 +229,17 @@ export async function act(id: string, token: string | null, body: Body): Promise
     const { project } = await runAI(id, token, action);
     return memberView(project, whoIs(project, token));
   }
+  if (action === "split_task") {
+    const { project } = await runSplit(id, token, String(body.task_id));
+    return memberView(project, whoIs(project, token));
+  }
+  let words: number | null = null;
+  if (action === "submit_proof") {
+    // Only the owner of an open task can make us open a link.
+    const p = await loadProject(id);
+    const [me, t] = [whoIs(p, token), findTask(p, String(body.task_id))];
+    if (t.owner_id === me.id && t.status === "todo") words = await docWords(body.proof_link);
+  }
   const { project } = await updateProject(id, (p) => {
     const me = whoIs(p, token);
     const now = new Date().toISOString();
@@ -212,9 +263,9 @@ export async function act(id: string, token: string | null, body: Body): Promise
       case "accept":
         return accept(p, me, Number(body.plan_version), now);
       case "submit_proof":
-        return submitProof(p, me, String(body.task_id), body.proof_link, body.proof_note, now);
+        return submitProof(p, me, String(body.task_id), body.proof_link, body.proof_note, now, words);
       case "confirm":
-        return reviewProof(p, me, String(body.task_id), { quality: body.quality }, now);
+        return reviewProof(p, me, String(body.task_id), { quality: body.quality, note: body.note }, now);
       case "return":
         return reviewProof(p, me, String(body.task_id), { fix: body.note }, now);
       default:

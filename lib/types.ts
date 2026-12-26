@@ -32,7 +32,11 @@ export type Task = {
   proof_value: string | null;
   /** What the owner did, when the proof itself is a link. */
   proof_note: string | null;
+  /** Words in the linked Google Doc when proof was added. Null when it isn't a doc we can open. */
+  proof_words: number | null;
   submitted_at: string | null;
+  /** Used for thin proof only, where each checker has to say what they looked at. */
+  checks: { by: string; at: string; note: string }[];
   confirmed_by: string | null;
   confirmed_at: string | null;
   quality: Quality | null;
@@ -42,7 +46,7 @@ export type Task = {
 
 export type EventType =
   | "created" | "joined" | "removed" | "listed" | "divided" | "edited" | "accepted" | "locked"
-  | "added" | "agreed" | "declined" | "proof" | "returned" | "confirmed";
+  | "added" | "agreed" | "declined" | "proof" | "returned" | "confirmed" | "checked" | "split";
 
 /** One line of the project's history. Names are copied in, so they survive a member being removed. */
 export type HistoryEvent = {
