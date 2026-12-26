@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { Header } from "@/components/ui";
-import { Workspace } from "@/components/Workspace";
+import { Suspense } from "react";
+import { Loading } from "@/components/kit";
+import { Project } from "@/components/project/Project";
 
 export const metadata: Metadata = { title: "Project" };
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <><Header /><main className="wrap page"><Workspace id={(await params).id} /></main></>;
+  return <Suspense fallback={<Loading />}><Project id={(await params).id} /></Suspense>;
 }

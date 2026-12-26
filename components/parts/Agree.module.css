@@ -1,0 +1,61 @@
+.head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px 24px; }
+.head > div:first-child { flex: 1 1 340px; min-width: 0; display: grid; gap: 10px; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.tools > p { flex: 1 1 340px; max-width: 730px; }
+.plan { margin-inline: -4px; }
+
+/* Hours and acceptance */
+.table { padding: 0; border: 0; background: none; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-bottom: 14px; }
+.cols { display: none; }
+.rows > li { position: relative; display: grid; grid-template-columns: 74px minmax(0, 1fr) 84px; align-items: center; column-gap: 12px; min-height: 64px; background: var(--rule-pale, none) 0 100% / 100% 5px no-repeat; }
+.who { min-width: 0; }
+.state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 10px; font-size: 13px; line-height: 18px; color: var(--graphite); }
+.state > span { display: inline-flex; align-items: center; gap: 5px; }
+.yes { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+.yes svg { color: var(--line-blue); }
+.when { display: none; }
+
+/* One person's hours next to the fair range. The label sits outside the scale, so it always has room. */
+.fair { position: relative; align-self: stretch; min-height: 40px; padding-right: 46px; }
+.scale { position: relative; height: 100%; }
+.range { position: absolute; top: 0; bottom: 0; background: var(--band); opacity: .75; }
+.mean { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px dotted var(--line-blue); }
+.length { position: absolute; left: 0; top: 50%; min-width: 2px; height: 20px; margin-top: -10px; }
+.length > :global(.band) { position: absolute; inset: 1px 4px 1px 5px; height: 18px; }
+.length > i { position: absolute; inset: 9px 0 auto; height: 0; border-top: 1.5px solid currentColor; color: var(--line-ink); }
+.length > i::before, .length > i::after { content: ""; position: absolute; top: -8px; width: 10px; height: 14px; background: currentColor; -webkit-mask: var(--slash) center / 10px 14px no-repeat; mask: var(--slash) center / 10px 14px no-repeat; }
+.length > i::before { left: -4px; }
+.length > i::after { right: -5px; }
+.hours { position: absolute; left: calc(100% + 9px); top: 50%; transform: translateY(-50%); font-size: 13px; line-height: 20px; white-space: nowrap; }
+.off .length > i { color: var(--line-red); }
+.off .hours { color: var(--red); font-weight: 500; }
+
+@container main (min-width: 700px) {
+  .plan { margin-inline: 0; }
+  .table { padding: 22px 26px 24px; border: 2px solid transparent; border-image: var(--o-pencil) 18 / 18px / 7px stretch; background: var(--paper); }
+  .cols, .rows > li { display: grid; grid-template-columns: minmax(96px, 148px) minmax(0, 1fr) minmax(212px, 238px); column-gap: 24px; }
+  .cols { position: relative; padding-bottom: 9px; font-size: 13px; line-height: 18px; color: var(--graphite); background: var(--rule-ink) 0 100% / 100% 5px no-repeat; }
+  .cols > div { position: relative; padding-right: 46px; }
+  .state { justify-content: space-between; font-size: 15px; line-height: 22px; }
+  .state > span { gap: 8px; }
+  .when { display: inline; }
+  .hours { font-size: 15px; }
+  .fair { min-height: 64px; }
+}
+
+/* Giving a task to someone else */
+.give { display: grid; gap: 14px; }
+.why { font: 400 17px/22px var(--hand), cursive; }
+.options { display: grid; }
+.options label { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.options label > input { margin: 0; }
+.options label > span:last-child { margin-left: auto; text-align: right; font-size: 13px; line-height: 18px; color: var(--graphite); }
+.options label > :global(.tag) { min-width: 0; }
+.options label > .many:last-child { color: var(--red); }
+.now { cursor: default; }
+.more { padding-top: 12px; background: var(--rule-pencil) 0 0 / 100% 5px no-repeat; }
+
+@media (max-width: 719px) {
+  .wide { display: none; }
+}

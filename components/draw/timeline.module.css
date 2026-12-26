@@ -1,0 +1,24 @@
+﻿.viewport { min-width: 0; max-width: 100%; overflow-x: auto; padding: 2px 3px 6px; }
+.chart { position: relative; padding-top: 48px; }
+.axis { position: absolute; inset: 42px 0 0; pointer-events: none; font-size: 13px; white-space: nowrap; }
+.axis > div { position: absolute; inset-block: 0; width: 1px; }
+.axis span { position: absolute; top: -22px; transform: translateX(-50%); }
+.week { color: var(--graphite); background: var(--line-rule); }
+.today { color: var(--blue); background: var(--line-blue); }
+.due { background: var(--line-ink); }
+.due span { top: -42px; transform: none; font-weight: 500; }
+.chart h3, .chart p { position: sticky; left: 0; width: fit-content; padding-block: 5px; }
+.row { display: flex; position: relative; width: 100%; min-height: 44px; align-items: center; text-align: left; padding-block: 4px; background: var(--rule-pencil) bottom / 100% 2px no-repeat; }
+.row[data-selected=true] { background-color: var(--band); }
+.row:focus-visible { outline-offset: -2px; }
+.title { position: sticky; left: 0; background: var(--sheet); overflow-wrap: anywhere; padding-right: 10px; z-index: 1; }
+.track { position: relative; display: block; height: 22px; }
+.track svg { position: absolute; top: 50%; transform: translateY(-50%); overflow: visible; }
+.status { position: absolute; left: 0; bottom: 2px; background: var(--sheet); }
+.row[data-compact=true] { display: block; background-image: none; padding-block: 4px; }
+.row[data-compact=true] .title { display: block; padding: 0; background: none; }
+.row[data-compact=true] .title span { background: var(--sheet); }
+.row[data-compact=true] .status { position: sticky; display: block; left: 0; width: fit-content; }
+@media (hover:hover) and (pointer:fine) {
+  button.row:hover .title { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
+}

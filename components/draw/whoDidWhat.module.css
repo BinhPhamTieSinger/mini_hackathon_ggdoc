@@ -1,0 +1,27 @@
+﻿.table { container-type: inline-size; }
+.head, .member { display: grid; grid-template-columns: minmax(96px, 14%) minmax(0, 1fr) minmax(186px, 28%); gap: 4px 20px; align-items: center; padding: 8px 0; background: var(--rule-pencil) bottom / 100% 4px no-repeat; }
+.head { font-size: 13px; color: var(--graphite); }
+.member h3 { min-width: 0; }
+.hours { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.hours small { display: block; }
+.bar { flex: 1 1 100px; position: relative; }
+.moved { position: absolute; top: 2px; height: 14px; border: 1px dashed var(--line-pencil); }
+.chips { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.chips button { min-height: 44px; padding: 4px; text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
+.chips button[aria-expanded=true] { background: var(--band); }
+.details { grid-column: 2 / -1; padding-bottom: 12px; }
+.details li > * { display: flex; gap: 8px; align-items: center; min-height: 44px; text-align: left; overflow-wrap: anywhere; padding: 4px 0; }
+.details small { display: block; }
+.details p { margin-top: 8px; }
+.details p svg { display: inline-block; vertical-align: middle; }
+.table > p { margin-top: 14px; max-width: 84ch; }
+@media (hover:hover) and (pointer:fine) {
+  .details button:hover { color: var(--blue); }
+}
+@container (max-width: 690px) {
+  .head { display: none; }
+  .member { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 0 6px; gap: 6px; }
+  .hours { display: contents; }
+  .bar, .chips, .details { grid-column: 1 / -1; }
+  .bar { grid-row: 2; }
+}

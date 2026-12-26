@@ -1,0 +1,17 @@
+﻿.tree { position: relative; container-type: inline-size; }
+.tree > svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.tree ol { padding-top: 26px; position: relative; }
+.tree li { position: relative; display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) 124px 112px; gap: 10px; min-height: 52px; padding: 6px 0; overflow-wrap: anywhere; }
+.tree button { text-align: left; font-weight: 500; overflow-wrap: anywhere; }
+.tree button::after { content: ""; position: absolute; inset: 0; }
+.tree time { text-align: right; }
+.quality { display: flex; gap: 8px; font-size: 13px; align-items: center; }
+.compact { display: none; }
+@media (hover:hover) and (pointer:fine) {
+  .tree button:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+@container (max-width: 500px) {
+  .tree li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+  .tree time, .quality span { display: none; }
+  .compact { display: inline; }
+}

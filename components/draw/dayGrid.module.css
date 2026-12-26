@@ -1,0 +1,19 @@
+﻿.root { min-width: 0; }
+.scroll { overflow-x: auto; padding-bottom: 4px; }
+.grid { display: grid; align-items: center; width: max-content; }
+.grid + .grid { margin-top: 16px; }
+.grid svg { width: 100%; aspect-ratio: 1; }
+.grid button { min-height: 44px; }
+.grid button:focus-visible { outline-offset: -2px; }
+.name { position: sticky; left: 0; height: 100%; display: flex; align-items: center; background: var(--sheet); padding-right: 4px; z-index: 1; }
+.date { color: var(--graphite); text-align: center; white-space: nowrap; margin-bottom: 8px; }
+.date:last-child { text-align: right; }
+.date[aria-current] { color: var(--blue); font-weight: 500; }
+.key, .key span { display: flex; align-items: center; }
+.key { flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; }
+.key > span { gap: 5px; flex-wrap: wrap; }
+.key svg { width: 21px; height: 21px; }
+@media (hover:hover) and (pointer:fine) {
+  .grid button:hover svg { background: var(--band); }
+}
+.date[aria-current]::after { content: ""; display: block; margin: 0 auto -4px; width: 4px; height: 4px; background: var(--line-blue); clip-path: circle(); }

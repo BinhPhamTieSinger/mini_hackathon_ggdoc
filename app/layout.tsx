@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Be_Vietnam_Pro } from "next/font/google";
+import { Mynerve, Recursive } from "next/font/google";
 import type { ReactNode } from "react";
+import "./sketch.css";
 import "./globals.css";
 
-const font = Be_Vietnam_Pro({ subsets: ["latin", "vietnamese"], weight: ["400", "500", "600"], variable: "--font", display: "swap" });
+const sans = Recursive({ subsets: ["latin", "vietnamese"], axes: ["CASL"], variable: "--sans", display: "swap" });
+const hand = Mynerve({ subsets: ["latin", "vietnamese"], weight: "400", variable: "--hand", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Splitty: fair group projects", template: "%s | Splitty" },
@@ -15,11 +17,11 @@ const theme = `try{document.documentElement.dataset.theme=localStorage.getItem("
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={font.variable} suppressHydrationWarning>
+    <html lang="en" className={`${sans.variable} ${hand.variable}`} suppressHydrationWarning>
       <body>
         {/* Not in <head>: Netlify adds a comment there, which makes React fail to match a script beside it. */}
         <script dangerouslySetInnerHTML={{ __html: theme }} />
-        {children}
+        <div className="root">{children}</div>
       </body>
     </html>
   );

@@ -1,0 +1,27 @@
+/* Rolling digits. The column of ten digits moves, the window in front of it doesn't. */
+.roll { display: inline-block; white-space: pre; }
+.wheels { display: inline-flex; font-variant-numeric: tabular-nums; }
+.still { white-space: pre; }
+.wheel { display: inline-block; height: 1lh; overflow: hidden; }
+.wheel > span { display: flex; flex-direction: column; transform: translateY(calc(var(--n) * -1lh)); transition: transform var(--move) var(--in-out); will-change: transform; }
+.wheel i { height: 1lh; font-style: normal; text-align: center; }
+
+/* Hours, one tick for each hour */
+.hours { display: block; width: 100%; height: 18px; overflow: visible; }
+
+/* A link with its copy button */
+.copy { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.copy > :first-child { flex: 1 1 260px; }
+.copy > button { min-width: 172px; }
+.swap { display: inline-grid; justify-items: center; align-items: center; }
+.swap > * { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+
+.qr { padding: 12px; background: #fff; border: 2px solid transparent; border-image: var(--o-ink) 18 / 18px / 7px stretch; }
+
+.center { min-height: 60dvh; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 32px var(--page); text-align: center; }
+.pen { width: 96px; height: 12px; background: var(--wave) 0 50% / 32px 8px repeat-x; animation: write .8s linear infinite; }
+@keyframes write { to { background-position-x: 32px; } }
+.note { display: flex; gap: 10px; align-items: flex-start; }
+.note > svg { margin-top: 1px; color: var(--line-ink); }
+.note.red > svg { color: var(--line-red); }
+.note .btn { margin-left: auto; }
