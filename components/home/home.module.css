@@ -5,8 +5,7 @@
 .sample, .spread > * { min-width: 0; }
 .sample figcaption { margin-bottom: 12px; }
 .notes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6%; padding: 20px 4% 0; }
-.notes > div { position: relative; max-width: 180px; }
-.notes svg { position: absolute; bottom: 100%; width: 85px; left: 0; pointer-events: none; }
+.notes > div { max-width: 180px; }
 .below { display: grid; gap: clamp(48px,7vw,108px); margin-top: clamp(48px,7vw,108px); grid-template-columns: minmax(0,1fr); }
 .spread { display: grid; grid-template-columns: 290px minmax(0,1fr); align-items: start; gap: 62px; }
 .spread h2 { font-size: clamp(34px, 3vw, 44px); }
@@ -54,7 +53,6 @@
 @media (max-width:719px) {
   .actions { display: grid; }
   .notes { font-size: 15px; line-height: 19px; padding-inline: 0; gap: 10px; }
-  .notes svg { width: 58px; }
   .how { margin-top: 16px; }
   .how h2 { font-size: 25px; }
   .how :global(.lead) { font-size: 15px; line-height: 22px; }

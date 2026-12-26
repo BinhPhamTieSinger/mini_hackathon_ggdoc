@@ -1,6 +1,6 @@
 "use client";
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { FloorPlan } from "@/components/draw/FloorPlan";
+import { TaskMap } from "@/components/draw/TaskMap";
 import type { Ctx } from "@/components/project/ctx";
 import { RemoveMember, SplitTask, TaskForm, clears } from "@/components/project/TaskForm";
 import { TaskPanel } from "@/components/project/TaskPanel";
@@ -117,7 +117,7 @@ export default function Agree(ctx: Ctx) {
     text = <>{names(["You", ...others])} have accepted. The plan locks when {waiting.length > 2 ? "everyone else" : names(waiting.map((m) => m.name))} accept{waiting.length === 1 ? "s" : ""} the same version.{lead && waiting.length === 1 && " As the leader, you can remove someone who never answers."}</>;
   } else if (!fair) {
     title = "This plan is out of balance";
-    text = move ? `You moved “${move.task.title}”${move.from ? ` from ${nameOf(move.from)}` : ""} to ${nameOf(move.to)}. The room sizes show what that did.` : "The room sizes show who has more work and who has less.";
+    text = move ? `You moved “${move.task.title}”${move.from ? ` from ${nameOf(move.from)}` : ""} to ${nameOf(move.to)}. The hours under each name show what that did.` : "The hours under each name show who has more work and who has less.";
   } else if (move) {
     title = `${nameOf(move.to)} has the task now`;
     text = `“${move.task.title}” moved${move.from ? ` from ${nameOf(move.from)}` : ""} to ${nameOf(move.to)}. ${changeText(move.changes, nameOf)} Everyone is in the fair range and needs to accept the new plan.`;
@@ -155,7 +155,7 @@ export default function Agree(ctx: Ctx) {
 
       {!locked && (
         <div className={css.tools}>
-          <p className={`muted ${css.wide}`}>One room for each of you, and the floor area is the hours. The handwriting says why a task went to that person. {lead ? "Click a task to give it to someone else." : "Click a task to read more."}</p>
+          <p className={`muted ${css.wide}`}>The lines go from each of you to your tasks. {lead ? "Click a task to see why it went to that person, or to give it to someone else." : "Click a task to see why it went to that person."}</p>
           {lead && (
             <div className="row">
               <button type="button" className="btn" disabled={ai.busy || few} aria-busy={ai.busy} onClick={divide}>{ai.busy ? "Dividing the work" : "Divide again with AI"}</button>
@@ -169,10 +169,10 @@ export default function Agree(ctx: Ctx) {
       {lead && !locked && unanswered.length > 0 && <p className="small muted">{names(unanswered.map((m) => m.name))} {unanswered.length > 1 ? "haven’t" : "hasn’t"} answered yet. The plan works better once everyone has.</p>}
 
       <div className={css.plan}>
-        <FloorPlan members={p.members} tasks={p.tasks} look={locked ? "agreed" : "proposal"} reason={(id) => p.tasks.find((t) => t.id === id)?.reason || null}
+        <TaskMap name={p.name} members={p.members} tasks={p.tasks} look={locked ? "agreed" : "proposal"}
           selected={task?.id} onPick={(id, from) => setOpen({ id, from })} circle={locked ? undefined : off} />
       </div>
-      {phone && <p className="muted">The floor area is the hours. Tap a task to see why it went there.</p>}
+      {phone && <p className="muted">Tap a task to see why it went there.</p>}
 
       {task && open && (
         <Pop key={task.id} title={task.title} anchor={open.from} open onOpenChange={(next) => { if (!next) setOpen(null); }} side="right" width={locked ? 640 : 380} after={() => root.current?.querySelector<HTMLElement>(`[data-task="${task.id}"]`)}>
@@ -323,7 +323,7 @@ export function Other({ tabs = ["timeline", "list", "history"], ...ctx }: Ctx & 
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{tabs[0] === "map" ? "Map, timeline" : "Timeline"}, list and history</summary>
-      {open && <div style={{ marginTop: 12 }}><Views members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline} me={p.me.id} tabs={tabs} view={tab} onView={setTab} detail={(id, close) => <TaskPanel {...ctx} id={id} close={close} />} /></div>}
+      {open && <div style={{ marginTop: 12 }}><Views name={p.name} members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline} me={p.me.id} tabs={tabs} view={tab} onView={setTab} detail={(id, close) => <TaskPanel {...ctx} id={id} close={close} />} /></div>}
     </details>
   );
 }

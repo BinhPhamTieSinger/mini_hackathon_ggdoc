@@ -4,7 +4,7 @@
 
 Live site: **https://splitty-groups.netlify.app** (choose "Open a sample project" to look around without signing up, and switch between the four members to see what each one can do)
 
-![A project drawn as a floor plan: one room per person, and more floor space means more hours](docs/images/map.jpg)
+![A project drawn as a map: the project in the middle, a line to each person, and a line from each person to their tasks](docs/images/map.jpg)
 
 ## The problem
 
@@ -40,13 +40,13 @@ flowchart LR
 
 | View | What it shows |
 | --- | --- |
-| **Map** | A floor plan with one room per person. More floor space means more hours |
+| **Map** | A mind map with lines from the project to each person, and from each person to their tasks |
 | **Timeline** | A Gantt chart with subtasks and today's date |
 | **Activity** | One square per person per day, like GitHub contributions, plus who did what |
 | **History** | A Git-style tree of every proof added, sent back and confirmed |
 | **List** | Every task by person, with its proof |
 
-Each person has one color everywhere. Dense lines mean confirmed, light lines mean waiting for a check, and plain means not done yet. A red outline is overdue, a red corner was handed in late, and yellow with a dotted edge isn't agreed yet.
+Each person has one color everywhere. Dense shading means confirmed, light shading means waiting for a check, and a dashed outline means not done yet. A red outline is overdue, a red corner was handed in late, and yellow with a dotted edge isn't agreed yet.
 
 ### Know who really contributed
 
@@ -125,7 +125,7 @@ This is counting, not judging. It can't tell whether 500 words are good ones, an
 - **Big task?** The leader or the owner can have AI split a task or subtask into 2 to 4 steps for the same person. The total hours stay the same, so the plan stays fair.
 - **Can't do your task?** Ask a teammate to take it over. When they say yes, the hours and the credit move to them, with a new due date if needed.
 - **Someone else did your task?** The leader can move it to them, even after proof was added. The reason, the old due date and what the first owner handed in stay visible to the professor.
-- **Too much for one person?** Several people can share a task. They split its hours evenly, it appears in each of their rooms, and someone outside it has to do the check. Someone who shares a task can hand over just their own part.
+- **Too much for one person?** Several people can share a task. They split its hours evenly, everyone on it gets a line to it, and someone outside it has to do the check. Someone who shares a task can hand over just their own part.
 - **Missed the due date?** You can still hand it in. The work counts in full, but it stays marked as late.
 - **Task no longer needed?** The leader can delete any task or subtask that has no proof, isn't overdue and never changed hands. The deletion stays in the history.
 - **More work turns up?** The leader adds tasks or subtasks at any time. After the lock, each one counts only when its owner agrees.

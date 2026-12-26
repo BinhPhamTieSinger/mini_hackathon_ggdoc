@@ -4,7 +4,7 @@ import type { Ctx } from "@/components/project/ctx";
 import { CopyButton, Icon } from "@/components/kit";
 import { hatch, line } from "@/lib/sketch";
 import css from "../Professor.module.css";
-import { FloorPlan } from "../draw/FloorPlan";
+import { TaskMap } from "../draw/TaskMap";
 
 const SEES = ["Every task, with its owner, dates and hours", "The proof, its rating and the check notes", "The history, with dates and times"];
 const NEVER = ["What you said about your strengths", "The reasons behind each assignment", "Why work was sent back"];
@@ -48,7 +48,7 @@ export default function ProfessorShare({ p }: Ctx) {
       <div className={css.view} aria-hidden="true">
         <div className={css.scene}>
           <div className={css.frame} inert>
-            <FloorPlan members={p.members} tasks={p.tasks} look="progress" size="small" />
+            <TaskMap name={p.name} members={p.members} tasks={p.tasks} look="people" />
             <svg className={css.glass} viewBox="0 0 100 100" preserveAspectRatio="none">
               {[34, 71].map((x) => <path key={x} d={line(x, 1, x, 99, { seed: x, over: 0, wobble: 0.3 })} vectorEffect="non-scaling-stroke" />)}
             </svg>

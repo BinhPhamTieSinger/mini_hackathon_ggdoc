@@ -6,8 +6,8 @@ import type { Person } from "@/lib/layout";
 import { isTardy } from "@/lib/rules";
 import type { HistoryEvent, ProfessorTask } from "@/lib/types";
 import { DayGrid } from "../draw/DayGrid";
-import { FloorPlan, type PickTask } from "../draw/FloorPlan";
 import { HistoryTree } from "../draw/HistoryTree";
+import { type PickTask, TaskMap } from "../draw/TaskMap";
 import { Timeline } from "../draw/Timeline";
 import { WhoDidWhat } from "../draw/WhoDidWhat";
 import { TaskCard } from "./TaskDetails";
@@ -16,7 +16,7 @@ import css from "./views.module.css";
 
 export type ViewTab = "work" | "map" | "timeline" | "activity" | "history" | "list";
 export type ViewsProps = {
-  members: Person[]; tasks: ProfessorTask[]; events: HistoryEvent[]; created_at: string; deadline: string;
+  name: string; members: Person[]; tasks: ProfessorTask[]; events: HistoryEvent[]; created_at: string; deadline: string;
   /** In order. The first one shows when `view` is null or unknown. */
   tabs: ViewTab[];
   view: string | null; onView: (view: ViewTab) => void;
@@ -35,7 +35,7 @@ export type ViewsProps = {
 const TABS: Record<ViewTab, string> = { work: "Your work", map: "Map", timeline: "Timeline", activity: "Activity", history: "History", list: "List" };
 const LEADS: Record<ViewTab, string> = {
   work: "",
-  map: "Each person has a room. More floor space means more hours. Pick any task to open it.",
+  map: "The lines go from the project to each person, and from each person to their tasks. Pick any task to open it.",
   timeline: "Each bar runs from the start date through the due date. Thinner bars show subtasks.",
   activity: "One row per person, one square per day. More lines mean more confirmed hours on the day proof was added.",
   history: "Each branch starts when someone adds proof, and joins the group's line again when a teammate confirms it.",
@@ -60,7 +60,7 @@ export function TaskPop({ open, close, tasks, children }: { open: Opened; close:
 }
 
 /** One project, seen several ways. */
-export function Views({ members, tasks, events, created_at, deadline, tabs, view, onView, work, tools, mapTools, detail, me }: ViewsProps) {
+export function Views({ name, members, tasks, events, created_at, deadline, tabs, view, onView, work, tools, mapTools, detail, me }: ViewsProps) {
   const tab = tabs.find((t) => t === view) ?? tabs[0];
   const { open, pick, close } = useTaskPop();
   const id = useId();
@@ -102,7 +102,7 @@ export function Views({ members, tasks, events, created_at, deadline, tabs, view
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} className={`${css.panel}${still ? " still" : ""}`}>
         {tab === "work" && work}
         {LEADS[tab] && <p className={`muted ${css.lead}`}>{LEADS[tab]}</p>}
-        {tab === "map" && <FloorPlan members={members} tasks={tasks} look="progress" selected={selected} onPick={pick} />}
+        {tab === "map" && <TaskMap name={name} members={members} tasks={tasks} look="progress" selected={selected} onPick={pick} />}
         {tab === "timeline" && <Timeline members={members} tasks={tasks} from={from} to={deadline} selected={selected} onPick={pick} />}
         {(tab === "map" || tab === "timeline") && <StatusKey tasks={tasks} />}
         {tab === "activity" && (

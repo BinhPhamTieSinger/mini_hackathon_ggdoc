@@ -6,7 +6,7 @@ import { LIMITS } from "@/lib/rules";
 import { Word } from "@/lib/people";
 import { StrengthsForm } from "../StrengthsForm";
 import { CopyButton, ErrorNote, Pop, QR, Tag, useRun } from "../kit";
-import { FloorPlan } from "../draw/FloorPlan";
+import { TaskMap } from "../draw/TaskMap";
 import { useJoinUrl } from "./Create";
 import css from "./start.module.css";
 
@@ -64,11 +64,11 @@ export default function Join({ p, act, go, view, colorOf }: Ctx) {
   return <div className="stack enter-each">
     <div className={css.head}>
       <h1>{count === 1 ? "Just you so far" : canJoin ? `${Word(count)} of you so far` : `${Word(count)} of you in the group`}</h1>
-      <p className="lead">{locked ? "Everyone has accepted the plan. Your answers are now locked." : "Everyone gets a room of the same size. What you’re good at decides which tasks go into it, not how many hours."}</p>
+      <p className="lead">{locked ? "Everyone has accepted the plan. Your answers are now locked." : "Everyone gets about the same hours. What you’re good at decides which tasks you get, not how many hours."}</p>
     </div>
     <div className={css.columns}>
       <div className="stack">
-        <FloorPlan members={p.members} tasks={[]} look="rooms" size="small" notes={Object.fromEntries(p.members.map(m => [m.id, m.answered ? "Answered" : "No answers yet"]))} extraRoom={canJoin ? "A room of the same size" : undefined} />
+        <TaskMap name={p.name} members={p.members} tasks={[]} look="people" notes={Object.fromEntries(p.members.map(m => [m.id, m.answered ? "Answered" : "No answers yet"]))} next={canJoin ? "Share the link" : undefined} />
         <People p={p} act={act} colorOf={colorOf} />
       </div>
       <div className="stack">

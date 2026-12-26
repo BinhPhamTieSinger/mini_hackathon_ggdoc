@@ -45,10 +45,7 @@
   .preview { display: flex; flex-direction: column; gap: 16px; align-self: stretch; }
   .preview > :last-child { margin-top: auto; }
   .notes { display: grid; grid-template-columns: 1fr 1.35fr 1fr; gap: 22px; padding: 14px 12px; }
-  .notes span { position: relative; }
-  .notes span::before, .code span::before { content: ""; position: absolute; width: 60px; height: 5px; background: var(--rule-pencil) center/100% 100%; left: 20%; bottom: calc(100% + 30px); transform: rotate(-58deg); }
-  .notes span::after { content: ""; position: absolute; width: 5px; height: 5px; background: var(--line-pencil); left: calc(20% + 44px); bottom: calc(100% + 55px); }
   .code svg { width: 63%; }
   .code span { display: block; position: relative; max-width: 110px; }
-  .code span::before { left: -51px; bottom: 45%; width: 46px; transform: rotate(-32deg); }
+  .code span::before { content: ""; position: absolute; left: -51px; bottom: 45%; width: 46px; height: 5px; background: var(--rule-pencil) center/100% 100%; transform: rotate(-32deg); }
 }

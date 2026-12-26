@@ -4,7 +4,7 @@ import { hoursText } from "@/lib/client";
 import type { Person } from "@/lib/layout";
 import { type Flag, contribution, flagsOf, isOn, namer, sharesOf } from "@/lib/rules";
 import type { ProfessorTask } from "@/lib/types";
-import type { PickTask } from "./FloorPlan";
+import type { PickTask } from "./TaskMap";
 import { HoursBar, QUALITY, Quality, Roll, stateText, Tag, TaskMark } from "@/components/kit";
 import { colorIn } from "@/lib/people";
 import css from "./whoDidWhat.module.css";

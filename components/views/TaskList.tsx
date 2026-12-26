@@ -5,7 +5,7 @@ import { NOBODY, type Person, kindOf, ordered } from "@/lib/layout";
 import { colorIn } from "@/lib/people";
 import { isOn, isTardy, namer, sharesOf, thinness, today } from "@/lib/rules";
 import type { HistoryEvent, ProfessorTask } from "@/lib/types";
-import type { PickTask } from "../draw/FloorPlan";
+import type { PickTask } from "../draw/TaskMap";
 import { SharedBy, Story, hasStory } from "./TaskDetails";
 import css from "./views.module.css";
 

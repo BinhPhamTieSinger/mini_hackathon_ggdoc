@@ -5,7 +5,7 @@ import { readPdf } from "@/lib/read";
 import { LIMITS, professorView, today } from "@/lib/rules";
 import { SAMPLE_BRIEF, SAMPLE_NAME, sampleProject } from "@/lib/sample";
 import { FilePick } from "../FilePick";
-import { FloorPlan } from "../draw/FloorPlan";
+import { TaskMap } from "../draw/TaskMap";
 import { ErrorNote } from "../kit";
 import { SampleButton, useOpen } from "../useOpen";
 import css from "./start.module.css";
@@ -69,9 +69,9 @@ export default function New() {
       </form>
       <aside className={css.preview}>
         <h3>Sample project with four people and {hoursText(sample.tasks.filter((t) => !t.pending).reduce((sum, t) => sum + t.estimated_hours, 0))} of work</h3>
-        <FloorPlan members={sample.members} tasks={sample.tasks.filter((t) => !t.pending)} look="proposal" />
+        <TaskMap name={sample.name} members={sample.members} tasks={sample.tasks.filter((t) => !t.pending)} look="proposal" size="small" />
         <div className={`hand ${css.notes}`}>
-          <span>One room for each of you</span><span>The floor area is the hours, so no room is much bigger</span><span>It stays in pencil until everyone accepts</span>
+          <span>One line to each of you</span><span>Then to your tasks, with about the same hours each</span><span>It stays dashed until everyone accepts</span>
         </div>
         <div><SampleButton quiet /></div>
       </aside>

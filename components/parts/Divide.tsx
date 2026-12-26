@@ -1,6 +1,6 @@
 "use client";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import { FloorPlan } from "@/components/draw/FloorPlan";
+import { TaskMap } from "@/components/draw/TaskMap";
 import type { Ctx } from "@/components/project/ctx";
 import { DeleteTask, SplitTask, TaskForm } from "@/components/project/TaskForm";
 import { Icon, Note, Pop, Roll, Tag, Tip, TipGroup, useMedia, useRun } from "@/components/kit";
@@ -311,7 +311,7 @@ function Waiting(ctx: Ctx) {
       </div>
       {reviewing && <div className={css.wideOnly}><button type="button" className="btn primary" onClick={() => go("agree")}>Review the plan</button></div>}
       <div className={css.wait}>
-        {reviewing ? <FloorPlan members={p.members} tasks={p.tasks} look="proposal" size="small" /> : <FloorPlan members={p.members} tasks={[]} look="rooms" notes={{ [p.me.id]: "Your room. Tasks go in here." }} />}
+        {reviewing ? <TaskMap name={p.name} members={p.members} tasks={p.tasks} look="proposal" size="small" /> : <TaskMap name={p.name} members={p.members} tasks={[]} look="people" notes={{ [p.me.id]: "Your tasks go here" }} />}
         <section className={`card ${css.answers}`}>
           <h2>Your answers</h2>
           {answers.length ? <dl>{answers.map(([k, v], i) => <div key={i}>{k && <dt>{k}</dt>}<dd>{v}</dd></div>)}</dl> : <p className="muted" style={{ margin: "8px 0 16px" }}>You haven&apos;t answered yet. The plan uses your answers to pick tasks that suit you.</p>}

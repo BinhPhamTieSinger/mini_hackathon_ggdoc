@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { clock, dayOf, shortDate } from "@/lib/client";
 import type { Person } from "@/lib/layout";
 import type { HistoryEvent, ProfessorTask } from "@/lib/types";
-import type { PickTask } from "./FloorPlan";
+import type { PickTask } from "./TaskMap";
 import { QUALITY, Quality, usePhone } from "@/components/kit";
 import { colorIn } from "@/lib/people";
 import { line, ring, wash } from "@/lib/sketch";

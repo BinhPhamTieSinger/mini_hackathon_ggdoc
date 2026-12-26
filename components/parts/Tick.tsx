@@ -1,6 +1,6 @@
 "use client";
 import { type CSSProperties, type ReactNode, useState } from "react";
-import { FloorPlan } from "@/components/draw/FloorPlan";
+import { TaskMap } from "@/components/draw/TaskMap";
 import { HoursBar, hoursLine, Icon, Mark, Note, Pop, Quality, QUALITY, Roll, STATE, Tag, TaskMark, usePhone } from "@/components/kit";
 import type { Ctx } from "@/components/project/ctx";
 import { GroupSettings } from "@/components/project/GroupSettings";
@@ -53,7 +53,7 @@ export default function Tick(ctx: Ctx) {
       </div>
       {voting && <Note icon="alert">Your group is voting for a new leader. <button type="button" className="link hit" onClick={() => ctx.go("tick", "settings")}>See the vote</button></Note>}
       <Views
-        members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline} me={p.me.id}
+        name={p.name} members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline} me={p.me.id}
         tabs={["work", "map", "timeline", "activity", "history", "list"]} view={view} onView={(v) => { setJust(null); ctx.go("tick", v); }}
         work={<Work {...ctx} just={just} onDone={setJust} />}
         tools={(
@@ -245,7 +245,7 @@ function Work({ just, onDone, ...ctx }: Ctx & { just: Done | null; onDone: (d: D
         </div>
         <div className={css.column}>
           <div>
-            <FloorPlan members={p.members} tasks={p.tasks} look="progress" size="small" selected={open?.id} onPick={pick} />
+            <TaskMap name={p.name} members={p.members} tasks={p.tasks} look="progress" size="small" selected={open?.id} onPick={pick} />
             <Key arrow={asked.length > 0} tardy={p.tasks.some((t) => t.status !== "todo" && isTardy(t))} />
           </div>
           {newBlock}
