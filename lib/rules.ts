@@ -200,6 +200,31 @@ export function accept(p: Project, m: Member, seenVersion: number, now: string) 
 export const maxPartners = (members: number) => Math.max(0, members - 2);
 
 /** So one person who never answers can't hold up the group. Their tasks go back to the list. */
+/** More than half of everyone, counting the current leader, so a few people can't take over a group. */
+export const votesNeeded = (members: number) => Math.floor(members / 2) + 1;
+
+/**
+ * A leader who disappears would leave the group stuck, so members can choose another one.
+ * The new leader has to be one of the voters: nobody gets the job without saying yes.
+ */
+export function voteLeader(p: Project, m: Member, choice: unknown, now: string) {
+  if (!p.locked_at) throw new AppError(409, "You can vote for a new leader once everyone has accepted the plan.");
+  if (!choice) {
+    delete p.leader_votes[m.id];
+    return;
+  }
+  const next = p.members.find((x) => x.id === choice);
+  if (!next) throw new AppError(404, "This person isn't in the group.");
+  if (next.is_leader) throw new AppError(409, `${next.name} is already the leader.`);
+  p.leader_votes[m.id] = next.id;
+  const voters = p.members.filter((x) => p.leader_votes[x.id] === next.id);
+  if (voters.length < votesNeeded(p.members.length) || !voters.includes(next)) return;
+  const old = p.members.find((x) => x.is_leader);
+  for (const x of p.members) x.is_leader = x === next;
+  p.leader_votes = {};
+  log(p, "leader", next, now, { title: old?.name, other: voters.map((x) => x.name).join(", ") });
+}
+
 export function removeMember(p: Project, leader: Member, memberId: string, now: string) {
   requireLeader(leader);
   requireUnlocked(p);
@@ -529,6 +554,7 @@ export function upgrade(p: Project): Project {
   p.profile_calls ??= 0;
   p.review_calls ??= 0;
   p.uploads ??= 0;
+  p.leader_votes ??= {};
   for (const t of p.tasks) {
     t.parent_id ??= null;
     t.pending ??= false;
@@ -559,6 +585,7 @@ export function memberView(p: Project, me: Member): MemberView {
     join_token: `${p.id}.${p.join_secret}`, view_token: `${p.id}.${p.view_secret}`,
     me: { id: me.id, name: me.name, is_leader: me.is_leader, profile_text: me.profile_text },
     members: p.members.map((m) => ({ id: m.id, name: m.name, is_leader: m.is_leader, answered: !!m.profile_text, accepted: !!m.accepted_at })),
+    leader_votes: Object.entries(p.leader_votes).map(([by, id]) => ({ by, for: id })),
     tasks: p.tasks, events: p.events,
   };
 }

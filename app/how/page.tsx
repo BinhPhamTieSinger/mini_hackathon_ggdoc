@@ -25,6 +25,7 @@ const STEPS: Step[] = [
   { back: true, title: "AI sees a clear gap?", text: "The task gets a flag. Its owner can reply or hand in new work, and a teammate decides." },
   { back: true, title: "A photo or a private link?", text: "AI can't read those, so the task says it needs review until a teammate has opened it." },
   { back: true, title: "Not finished?", text: "A teammate sends it back with a reason, and the owner adds new proof." },
+  { back: true, title: "The leader disappears?", text: "The group votes for a new one. More than half have to agree, including the new leader." },
   { back: true, title: "Someone else did the work?", text: "The leader can move the task to them, even after proof was added. What the first owner handed in stays on record." },
   { green: true, title: "Confirm", text: "If AI finds that the work covers the task, it's confirmed. Otherwise a teammate opens it and rates the proof basic, clear or strong. The task turns green.", who: "Teammate or AI" },
   { back: true, title: "AI got it wrong?", text: "When AI isn't sure, a teammate decides. A teammate can also send back anything AI confirmed." },

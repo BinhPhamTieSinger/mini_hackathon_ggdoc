@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkAssignments, readJson, readParts, readProfileAnswer, readReview, readTasks, redact } from "../lib/ai.ts";
 import { docId } from "../lib/doc.ts";
-import { accept, answerOffer, answerTask, applyReview, balance, canReplace, cancelOffer, checkDeadline, deleteProblem, log, offerHours, requireSeen, setDeadline, versionOf, filesOf, flagsOf, isTardy, replyToFlag, offerTask, reviewProblem, sharesOf, clampDue, clampStart, contribution, isOverdue, isWebLink, memberView, planChanged, professorView, removeMember, reviewProof, splitHours, splitProblem, statusOf, submitProof, thinness, upgrade } from "../lib/rules.ts";
+import { accept, answerOffer, answerTask, applyReview, balance, canReplace, cancelOffer, checkDeadline, deleteProblem, log, offerHours, requireSeen, setDeadline, versionOf, voteLeader, votesNeeded, filesOf, flagsOf, isTardy, replyToFlag, offerTask, reviewProblem, sharesOf, clampDue, clampStart, contribution, isOverdue, isWebLink, memberView, planChanged, professorView, removeMember, reviewProof, splitHours, splitProblem, statusOf, submitProof, thinness, upgrade } from "../lib/rules.ts";
 import { checkFile, fileText } from "../lib/files.ts";
 import { mapLayout, cityLayout, groups } from "../lib/layout.ts";
 import { sampleProject } from "../lib/sample.ts";
@@ -621,4 +621,43 @@ test("Vietnamese spreadsheets and odd file names are accepted", async () => {
   const name = checkFile(`${"😀".repeat(130)}.txt`, new Uint8Array([65])).name;
   assert.doesNotThrow(() => encodeURIComponent(name));
   assert.doesNotThrow(() => encodeURIComponent(checkFile("a\ud83d.txt", new Uint8Array([65])).name));
+});
+
+test("the group can vote in a new leader, who has to agree", () => {
+  assert.deepEqual([2, 3, 4, 5, 12].map(votesNeeded), [2, 2, 3, 3, 7]); // always more than half
+  const p = sampleProject(ids);
+  const [minh, lan, huy, trang] = p.members;
+  const leads = () => p.members.filter((m) => m.is_leader).map((m) => m.id);
+  fails(() => voteLeader(p, huy, "nobody", NOW), 404);
+  fails(() => voteLeader(p, huy, "minh", NOW), 409);
+  for (const m of [huy, trang, huy, huy]) voteLeader(p, m, "lan", NOW); // voting again doesn't count twice
+  assert.deepEqual([leads(), memberView(p, minh).leader_votes.length], [["minh"], 2]);
+  voteLeader(p, minh, "lan", NOW);
+  assert.deepEqual(leads(), ["minh"]); // enough votes, but Lan hasn't said yes
+  voteLeader(p, minh, null, NOW);
+  voteLeader(p, lan, "trang", NOW);
+  assert.deepEqual(leads(), ["minh"]); // votes for different people don't add up
+  voteLeader(p, lan, "lan", NOW);
+  assert.deepEqual([leads(), p.leader_votes], [["lan"], {}]);
+  const e = p.events.at(-1)!;
+  assert.deepEqual([e.type, e.by_name, e.title, e.other], ["leader", "Lan", "Minh", "Lan, Huy, Trang"]);
+  assert.equal(professorView(p).events.at(-1)!.type, "leader");
+  fails(() => voteLeader(p, trang, "lan", NOW), 409); // a click that came too late
+  fails(() => setDeadline(p, minh, "2027-06-01", NOW), 403); // the old leader is a normal member now
+  setDeadline(p, lan, "2027-06-01", NOW);
+});
+
+test("no vote before the lock, no takeover in a pair, and older projects still open", () => {
+  const p = sampleProject(ids);
+  const lock = p.locked_at;
+  p.locked_at = null;
+  fails(() => voteLeader(p, p.members[1], "lan", NOW), 409);
+  p.locked_at = lock;
+  p.members = p.members.slice(0, 2);
+  voteLeader(p, p.members[1], "lan", NOW);
+  assert.equal(p.members[1].is_leader, false);
+  voteLeader(p, p.members[0], "lan", NOW); // the leader steps down
+  assert.equal(p.members[1].is_leader, true);
+  delete (p as Partial<typeof p>).leader_votes;
+  assert.deepEqual(memberView(upgrade(p), p.members[0]).leader_votes, []);
 });

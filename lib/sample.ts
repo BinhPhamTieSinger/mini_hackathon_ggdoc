@@ -118,7 +118,7 @@ export function sampleProject(ids: { id: string; join: string; view: string; tok
   });
   const project: Omit<Project, "events"> = {
     id: ids.id, name: SAMPLE_NAME, brief_text: SAMPLE_BRIEF, deadline: today(day(LENGTH)), created_at: at(0, 9), locked_at: at(1, 10),
-    join_secret: ids.join, view_secret: ids.view, plan_version: 1, ai_calls: 0, profile_calls: 0, review_calls: 0, uploads: 0, is_sample: true, tasks,
+    join_secret: ids.join, view_secret: ids.view, plan_version: 1, ai_calls: 0, profile_calls: 0, review_calls: 0, uploads: 0, leader_votes: {}, is_sample: true, tasks,
     members: PEOPLE.map((m, i) => ({ id: m.id, name: m.name, is_leader: i === 0, token_hash: i === 0 ? ids.token_hash : "", profile_text: m.profile, accepted_at: at(1, 10) })),
   };
   const extra: HistoryEvent[] = [

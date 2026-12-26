@@ -424,6 +424,8 @@ button.flag[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--ink); }
 .history .dot.checked { fill: var(--bg); stroke: var(--c2); }
 
 /* Choosing proof quality, reading files */
+.votes li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.votes .btn { flex: none; }
 .levels { display: grid; gap: 8px; }
 .levels legend { margin-bottom: 8px; }
 .level { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding: 11px 14px; border: 1px solid var(--edge); border-radius: 8px; cursor: pointer; }

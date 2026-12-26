@@ -4,7 +4,7 @@ import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useId
 import { addDays, api, claimKey, dayOf, forgetToken, getToken, hoursText, longDate, names, shortDate, timeLeft } from "@/lib/client";
 import { ordered } from "@/lib/layout";
 import { docId } from "@/lib/doc";
-import { AI_ID, BY_LEADER, WORDS_PER_HOUR, balance, LIMITS, canBeStrong, canReplace, checksNeeded, deleteProblem, flagsOf, isOn, isOverdue, maxPartners, namer, offerHours, reviewProblem, sharesOf, splitProblem, team, today, versionOf } from "@/lib/rules";
+import { AI_ID, BY_LEADER, WORDS_PER_HOUR, balance, LIMITS, canBeStrong, canReplace, checksNeeded, deleteProblem, flagsOf, isOn, isOverdue, maxPartners, namer, offerHours, reviewProblem, sharesOf, splitProblem, team, today, versionOf, votesNeeded } from "@/lib/rules";
 import { shrinkPhoto } from "@/lib/photo";
 import type { MemberView, Task } from "@/lib/types";
 import { Icon } from "./icons";
@@ -89,6 +89,48 @@ function Deadline({ p, act }: { p: MemberView; act: Act }) {
         <ErrorNote message={error} />
       </form>
     </details>
+  );
+}
+
+/** For a leader who stopped answering. Everyone sees who voted for whom, like everything else here. */
+function Leader({ p, act, nameOf }: Ctx) {
+  const { run, busy, error } = useRun();
+  const lead = p.members.find((m) => m.is_leader)!;
+  const mine = p.leader_votes.find((v) => v.by === p.me.id)?.for;
+  const need = votesNeeded(p.members.length);
+  const vote = (member_id: string | null) => run(() => act({ action: "vote_leader", member_id }));
+  if (p.members.length < 2) return null;
+  return (
+    <section className="stack" id="leader">
+      <div className="stack" style={{ gap: 6 }}>
+        <h2>Group leader</h2>
+        <p className="muted prose">{lead.id === p.me.id ? "You lead this group. You" : `${lead.name} leads this group. They`} can add tasks, move work and change the deadline.</p>
+      </div>
+      <details open={p.leader_votes.length > 0 || undefined}>
+        <summary>Choose a new leader</summary>
+        <div className="stack" style={{ gap: 12, marginTop: 12 }}>
+          <p className="small muted">{need} of {p.members.length} people have to vote for the same person, and that person has to be one of them.</p>
+          <ErrorNote message={error} />
+          <ul className="votes">
+            {p.members.filter((m) => !m.is_leader).map((m) => {
+              const from = p.leader_votes.filter((v) => v.for === m.id).map((v) => v.by);
+              const me = m.id === p.me.id;
+              return (
+                <li key={m.id}>
+                  <div className="stack" style={{ gap: 2 }}>
+                    <span>{m.name}{me && <span className="muted"> (you)</span>}</span>
+                    <span className="small muted">{from.length ? `${from.length} of ${need} votes: ${names(from.map(nameOf))}` : "No votes"}{from.length > 0 && !from.includes(m.id) && (me ? ". You have to agree too." : `. ${m.name} has to agree too.`)}</span>
+                  </div>
+                  {mine === m.id
+                    ? <button type="button" className="btn small" disabled={busy} onClick={() => vote(null)} aria-label={`Take back your vote for ${me ? "yourself" : m.name}`}>Take back</button>
+                    : <button type="button" className="btn small" disabled={busy} onClick={() => vote(m.id)} aria-label={`Vote for ${me ? "yourself" : m.name}`}>{me && from.length ? "Agree to lead" : "Vote"}</button>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </details>
+    </section>
   );
 }
 
@@ -467,8 +509,10 @@ function Progress(ctx: Ctx) {
   const check = p.tasks.filter((t) => t.status === "submitted" && !isOn(t, p.me.id) && !t.checks.some((c) => c.by === p.me.id));
   const loose = p.tasks.filter((t) => !t.owner_id);
   const people = [...p.members].sort((a, b) => Number(b.id === p.me.id) - Number(a.id === p.me.id));
+  const voting = p.leader_votes.length > 0 && !p.leader_votes.some((v) => v.by === p.me.id);
   return (
     <>
+      {voting && <p className="note strong"><Icon name="alert" /><span>Your group is voting for a new leader. <a href="#leader">See the vote</a></span></p>}
       {asked.length > 0 && (
         <section className="stack-lg">
           <div className="stack" style={{ gap: 6 }}><h2>New for you</h2><p className="muted prose">Someone asked you to do this after everyone agreed on the plan. It only counts if you say yes.</p></div>
@@ -506,6 +550,7 @@ function Progress(ctx: Ctx) {
         <div className="stack" style={{ gap: 6 }}><h2>Professor link</h2><p className="muted prose">Anyone with this link can see tasks, owners, proof, ratings and history. They can&apos;t change anything, and they never see your strengths answers.</p></div>
         <div className="row">{url && <CopyLink url={url} label="Copy professor link" />}<a className="btn" href={`/v/${p.view_token}`} target="_blank" rel="noopener"><Icon name="out" />Open it</a></div>
       </section>
+      <Leader {...ctx} />
       <MyLink p={p} />
     </>
   );

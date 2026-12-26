@@ -5,7 +5,7 @@ import { checkFile, fileText } from "./files.ts";
 import {
   AppError, BY_LEADER, LIMITS, accept, answerOffer, answerTask, applyReview, canReplace, cancelOffer, carryMoves, clampHours, clampStart, countWords, filesOf, findTask, isDate, isOn, log, maxPartners, memberView,
   offerTask, planChanged, professorView,
-  checkDeadline, deleteProblem, requireSeen, setDeadline, removeMember, replyToFlag, requireLeader, requireUnlocked, reviewProblem, reviewProof, splitProblem, submitProof, today,
+  checkDeadline, deleteProblem, requireSeen, setDeadline, removeMember, replyToFlag, requireLeader, requireUnlocked, reviewProblem, reviewProof, splitProblem, submitProof, today, voteLeader,
 } from "./rules.ts";
 import { sampleProject } from "./sample.ts";
 import { createProject, dropFiles, loadFile, loadProject, saveFile, spendToday, updateProject } from "./store.ts";
@@ -62,7 +62,7 @@ export async function create(body: Body) {
   const p: Project = {
     id: newId(), name: text(body.name, "Project name", LIMITS.project), brief_text: text(body.brief_text, "The assignment brief", LIMITS.brief),
     deadline, created_at: new Date().toISOString(), locked_at: null, join_secret: secret(), view_secret: secret(),
-    plan_version: 0, ai_calls: 0, profile_calls: 0, review_calls: 0, uploads: 0, is_sample: false, members: [member], tasks: [], events: [],
+    plan_version: 0, ai_calls: 0, profile_calls: 0, review_calls: 0, uploads: 0, leader_votes: {}, is_sample: false, members: [member], tasks: [], events: [],
   };
   log(p, "created", member, p.created_at);
   await createProject(p);
@@ -365,6 +365,8 @@ export async function act(id: string, token: string | null, body: Body): Promise
     switch (action) {
       case "set_deadline":
         return setDeadline(p, me, body.deadline, now);
+      case "vote_leader":
+        return voteLeader(p, me, body.member_id, now);
       case "save_profile":
         requireUnlocked(p);
         me.profile_text = text(body.profile_text, "Your answers", LIMITS.profile);

@@ -133,6 +133,7 @@ This is counting, not judging. It can't tell whether 500 words are good ones, an
 - **More work turns up?** The leader adds tasks or subtasks at any time. After the lock, each one counts only when its owner agrees.
 - **Someone never answers?** Before the lock, the leader can remove them, and their tasks go back to the list.
 - **Not finished?** A teammate sends it back with a reason.
+- **The leader disappears?** After the lock, the group can vote for a new one. More than half of all members have to agree, and the new leader has to be one of them. The history shows who was replaced and who voted.
 - **Got an extension?** The leader can move the deadline later. Before the lock it can move either way, and everyone accepts the plan again.
 - **New phone or lost browser?** Each member has a private link that signs them in somewhere else. Its key is never sent as part of a web address, and it can't replace someone who is already signed in.
 
@@ -172,7 +173,8 @@ The live demo runs on the developer's own key, so there are limits: 30 planning 
 - Hours are estimates the group agreed on, not time anyone measured.
 - Friends can still agree to cheat, but their names are then on record.
 - In a shared document, Splitty can't tell who typed what.
-- If the leader disappears after the lock, nobody else can add tasks or move someone's work. Everyone can still hand in, check, and pass on their own tasks.
+- In a group of two, the vote for a new leader needs both people, so one person can't take over. If the leader of a pair disappears, the other can still hand in and pass on their own tasks.
+- Before the lock there's no vote. If the leader disappears that early, start a new project.
 - A flag means "open this one", not "this person did nothing".
 
 ## Run it yourself

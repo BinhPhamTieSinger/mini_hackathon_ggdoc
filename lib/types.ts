@@ -79,7 +79,7 @@ export type Task = {
 export type EventType =
   | "created" | "joined" | "removed" | "listed" | "divided" | "edited" | "accepted" | "locked"
   | "added" | "agreed" | "declined" | "proof" | "returned" | "confirmed" | "checked" | "split" | "deleted"
-  | "offered" | "refused" | "moved" | "shared" | "replaced" | "replied" | "deadline";
+  | "offered" | "refused" | "moved" | "shared" | "replaced" | "replied" | "deadline" | "leader";
 
 /** One line of the project's history. Names are copied in, so they survive a member being removed. */
 export type HistoryEvent = {
@@ -117,6 +117,8 @@ export type Project = {
   profile_calls: number;
   review_calls: number;
   uploads: number;
+  /** Who each member wants as the new leader, by member ID. Empty when no vote is going on. */
+  leader_votes: Record<string, string>;
   is_sample: boolean;
   members: Member[];
   tasks: Task[];
@@ -138,6 +140,8 @@ export type MemberView = {
   view_token: string;
   me: { id: string; name: string; is_leader: boolean; profile_text: string };
   members: { id: string; name: string; is_leader: boolean; answered: boolean; accepted: boolean }[];
+  /** The vote for a new leader, open to the whole group. */
+  leader_votes: { by: string; for: string }[];
   tasks: Task[];
   events: HistoryEvent[];
 };
