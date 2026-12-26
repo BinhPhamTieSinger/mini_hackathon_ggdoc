@@ -1,0 +1,88 @@
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { getStore } from "@netlify/blobs";
+import { AppError } from "./rules.ts";
+import type { Project } from "./types.ts";
+
+type Loaded = { project: Project; etag: string };
+type Store = {
+  load(id: string): Promise<Loaded | null>;
+  /** Saves only if nobody else saved since `etag`. Null means the project is new. */
+  save(p: Project, etag: string | null): Promise<boolean>;
+};
+
+const blobs = (): Store => {
+  const store = getStore({ name: "projects", consistency: "strong" });
+  return {
+    async load(id) {
+      const r = await store.getWithMetadata(id, { type: "json" });
+      return r?.etag ? { project: r.data as Project, etag: r.etag } : null;
+    },
+    async save(p, etag) {
+      const r = await store.setJSON(p.id, p, etag ? { onlyIfMatch: etag } : { onlyIfNew: true });
+      return r.modified;
+    },
+  };
+};
+
+/** Local development only: one JSON file per project, writes queued in this process. */
+const files = (dir: string): Store => {
+  const g = globalThis as { __writes?: Promise<unknown> };
+  const file = (id: string) => path.join(dir, `${id}.json`);
+  const load = async (id: string): Promise<Loaded | null> => {
+    try {
+      const raw = JSON.parse(await readFile(file(id), "utf8")) as { rev: number; project: Project };
+      return { project: raw.project, etag: String(raw.rev) };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw e;
+    }
+  };
+  return {
+    load,
+    save(p, etag) {
+      const run = async () => {
+        const now = await load(p.id);
+        if ((now?.etag ?? null) !== etag) return false;
+        await mkdir(dir, { recursive: true });
+        const tmp = `${file(p.id)}.tmp`;
+        await writeFile(tmp, JSON.stringify({ rev: Number(etag ?? 0) + 1, project: p }));
+        await rename(tmp, file(p.id));
+        return true;
+      };
+      const result = (g.__writes ?? Promise.resolve()).then(run, run);
+      g.__writes = result;
+      return result;
+    },
+  };
+};
+
+const store = (): Store => {
+  const dir = process.env.DATA_DIR ?? (process.env.NODE_ENV === "production" ? "" : ".data");
+  return dir ? files(path.resolve(/* turbopackIgnore: true */ dir)) : blobs();
+};
+
+const ID = /^[A-Za-z0-9_-]{8,24}$/;
+
+export async function loadProject(id: string): Promise<Project> {
+  const r = ID.test(id) ? await store().load(id) : null;
+  if (!r) throw new AppError(404, "This project doesn't exist. Check the link.");
+  return r.project;
+}
+
+export async function createProject(p: Project) {
+  if (!(await store().save(p, null))) throw new AppError(500, "Couldn't create the project. Try again.");
+}
+
+/** Reads, applies `change`, and saves. If someone else saved first, it starts over on their version. */
+export async function updateProject<T>(id: string, change: (p: Project) => T): Promise<{ project: Project; result: T }> {
+  if (!ID.test(id)) throw new AppError(404, "This project doesn't exist. Check the link.");
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const r = await store().load(id);
+    if (!r) throw new AppError(404, "This project doesn't exist. Check the link.");
+    const result = change(r.project);
+    if (await store().save(r.project, r.etag)) return { project: r.project, result };
+    await new Promise((ok) => setTimeout(ok, 30 + Math.random() * 60 * (attempt + 1)));
+  }
+  throw new AppError(503, "Lots of people are saving at once. Try again.");
+}

@@ -1,0 +1,51 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Header } from "@/components/ui";
+
+export const metadata: Metadata = { title: "How it works" };
+
+type Step = { title: string; text: string; who?: string; back?: boolean; green?: boolean };
+const STEPS: Step[] = [
+  { title: "Create the project", text: "Add a name, the deadline and the assignment brief.", who: "Leader" },
+  { title: "Join and describe yourself", text: "Scan the QR code, then say what you're good at and what you want to learn.", who: "Everyone" },
+  { title: "List the tasks", text: "AI turns the brief into small tasks with estimated hours. The leader checks them.", who: "AI, then leader" },
+  { title: "Divide the work", text: "AI gives each task an owner and a reason. Plain code, not AI, adds up the hours.", who: "AI, then code" },
+  { back: true, title: "Hours more than 20% apart?", text: "AI gets one retry. If it's still uneven, the leader moves a task." },
+  { title: "Agree", text: "Everyone sees the same plan and accepts it.", who: "Everyone" },
+  { back: true, title: "Something edited?", text: "Every acceptance resets, so nobody agrees to a plan they haven't seen." },
+  { title: "Lock", text: "Once all have accepted, the plan can't change.", who: "Automatic" },
+  { title: "Add proof", text: "Finish a task, then add a link or a short note.", who: "Task owner" },
+  { back: true, title: "Not finished?", text: "A teammate sends it back, and the owner adds new proof." },
+  { green: true, title: "Confirm", text: "Someone other than the owner checks the proof. The square turns green.", who: "Teammate" },
+  { title: "Show the professor", text: "A read-only link shows who did what, when, and who confirmed it.", who: "Professor" },
+];
+
+export default function How() {
+  return (
+    <>
+      <Header />
+      <main className="wrap page">
+        <div className="stack">
+          <h1>From assignment to proof</h1>
+          <p className="muted prose">The main line is the path every project takes. Red branches are the checks that send work back.</p>
+        </div>
+        <ol className="flow">
+          {STEPS.map((s, i) => (
+            <li key={s.title} className={s.back ? "side" : undefined}>
+              <div className="rail" aria-hidden="true">
+                <svg viewBox="0 0 60 100" preserveAspectRatio="none">
+                  <path d={`M14 ${i === 0 ? 50 : 0}V${i === STEPS.length - 1 ? 50 : 100}`} />
+                  {s.back && <path className="back" d="M14 0C14 30 46 20 46 50S14 70 14 100" />}
+                </svg>
+                <span className={`dot${s.back ? " back" : s.green ? " green" : ""}`} />
+              </div>
+              <div className="text"><h2 style={{ fontSize: s.back ? "0.9375rem" : "1.0625rem" }}>{s.title}</h2><p className="muted">{s.text}</p></div>
+              {s.who && <span className="who">{s.who}</span>}
+            </li>
+          ))}
+        </ol>
+        <div><Link className="btn primary" href="/">Start a project</Link></div>
+      </main>
+    </>
+  );
+}
