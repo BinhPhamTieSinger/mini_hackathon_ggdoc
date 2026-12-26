@@ -4,6 +4,7 @@ import { checkAssignments, readJson, readParts, readProfileAnswer, readReview, r
 import { docId } from "../lib/doc.ts";
 import { accept, answerOffer, answerTask, applyReview, balance, canReplace, cancelOffer, checkDeadline, deleteProblem, log, offerHours, requireSeen, setDeadline, versionOf, voteLeader, votesNeeded, filesOf, flagsOf, isTardy, replyToFlag, offerTask, reviewProblem, sharesOf, clampDue, clampStart, contribution, isOverdue, isWebLink, memberView, planChanged, professorView, removeMember, reviewProof, splitHours, splitProblem, statusOf, submitProof, thinness, upgrade } from "../lib/rules.ts";
 import { checkFile, fileText } from "../lib/files.ts";
+import { findQuote, markedLines } from "../lib/evidence.ts";
 import { mapLayout, groups } from "../lib/layout.ts";
 import { sampleProject } from "../lib/sample.ts";
 
@@ -158,8 +159,23 @@ test("contact details are removed before a CV reaches the AI, and its answer is 
   assert.ok(!/example|912|345/.test(out), out);
   assert.ok(out.includes("Python 3.12") && out.includes("2021 - 2024"));
   assert.equal(redact("An Nguyen\n12 Example Street, District 1\nPython").replace(/\s+/g, " "), "An Nguyen Python");
-  assert.deepEqual(readProfileAnswer({ skills: ["Python", "Python", 4, " "], summary: 9 }), { skills: ["Python"], summary: "" });
-  assert.deepEqual(readProfileAnswer(null), { skills: [], summary: "" });
+  const python = { name: "Python", quote: "Python 3.12" };
+  assert.deepEqual(readProfileAnswer({ skills: [python, python, 4, null, "Python", { name: " ", quote: "An" }], summary: 9 }, out), { skills: ["Python"], evidence: [{ skill: "Python", quote: "Python 3.12" }], summary: "" });
+  assert.deepEqual(readProfileAnswer(null, out), { skills: [], evidence: [], summary: "" });
+  // A skill without real words behind it never reaches the student.
+  assert.deepEqual(readProfileAnswer({ skills: [{ name: "Java", quote: "5 years of Java" }, { name: "C", quote: "" }], summary: "" }, out).skills, []);
+});
+
+test("evidence has to be the person's own whole words", () => {
+  const cv = "Canva posters\nRan a 120-person\n  survey in C++ and C (2 years)";
+  assert.equal(cv.slice(...findQuote(cv, "“ran a 120-person survey”")!), "Ran a 120-person\n  survey");
+  assert.equal(cv.slice(...findQuote(cv, "C++")!), "C++");
+  assert.equal(findQuote(cv, "C")![0], cv.indexOf("C++")); // whole words only, so never the C of Canva
+  for (const no of ["", " . ", "Can", "posters for Canva", "surveys", ".*"]) assert.equal(findQuote(cv, no), null, no);
+  assert.equal(findQuote("Viết báo cáo", "viết báo")![0], 0);
+  const lines = markedLines(cv, [{ skill: "Surveys", quote: "ran a 120-person survey" }, { skill: "Design", quote: "Canva" }, { skill: "Nope", quote: "Java" }]);
+  assert.deepEqual(lines.map((l) => l.map((x) => (x.skills.length ? `[${x.text}]` : x.text)).join("")), ["[Canva] posters", "[Ran a 120-person]", "[  survey] in C++ and C (2 years)"]);
+  assert.ok(markedLines(`${"x ".repeat(400)}Excel ${"y ".repeat(400)}`, [{ skill: "Excel", quote: "Excel" }])[0].map((x) => x.text).join("").length < 200);
 });
 
 test("nobody receives other people's answers or any secret they shouldn't", () => {
@@ -171,6 +187,13 @@ test("nobody receives other people's answers or any secret they shouldn't", () =
   for (const s of ["PRIVATE", "join_", "view_", "brief_text", "Wants to practice"]) assert.ok(!prof.includes(s), s);
   const mine = JSON.stringify(memberView(p, p.members[0]));
   assert.ok(!mine.includes("PRIVATE-ANSWER") && !mine.includes("PRIVATE-HASH"));
+  // The words behind a task come from someone's answers, so only that person gets them, and only while it's their task.
+  const [t, lan, huy] = [p.tasks[0], p.members[1], p.members[2]];
+  Object.assign(t, { owner_id: lan.id, because: { by: lan.id, quote: "MY-OWN-WORDS" } });
+  assert.ok(JSON.stringify(memberView(p, lan)).includes("MY-OWN-WORDS"));
+  assert.ok(!JSON.stringify(memberView(p, huy)).includes("MY-OWN-WORDS") && !JSON.stringify(professorView(p)).includes("MY-OWN-WORDS"));
+  t.owner_id = huy.id;
+  for (const m of [lan, huy]) assert.ok(!JSON.stringify(memberView(p, m)).includes("MY-OWN-WORDS"));
 });
 
 test("AI plans are rejected when IDs are wrong, repeated or missing", () => {
@@ -182,6 +205,9 @@ test("AI plans are rejected when IDs are wrong, repeated or missing", () => {
   assert.ok(checkAssignments(p, { assignments: [{ ...good[0], member_id: "ghost" }, ...good.slice(1)] }).broken.length);
   assert.ok(checkAssignments(p, { assignments: good.map((a) => ({ ...a, member_id: "minh" })) }).broken.length);
   for (const junk of [null, {}, { assignments: "x" }, { assignments: [null] }]) assert.ok(checkAssignments(p, junk).broken.length);
+  p.members[1].profile_text = "I made charts in Excel";
+  const quoted = checkAssignments(p, { assignments: good.map((a) => ({ ...a, quote: "charts in excel" })) }).list;
+  assert.ok(quoted.every((a) => (a.member_id === p.members[1].id ? a.quote === "charts in excel" : a.quote === "")));
   const skewed = good.map((a, i) => ({ ...a, member_id: i < 3 ? ["lan", "huy", "trang"][i] : "minh" }));
   const r = checkAssignments(p, { assignments: skewed });
   assert.equal(r.broken.length, 0);

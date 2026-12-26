@@ -1,6 +1,7 @@
 "use client";
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { FloorPlan } from "@/components/draw/FloorPlan";
+import { Because } from "@/components/project/Because";
 import type { Ctx } from "@/components/project/ctx";
 import { RemoveMember, SplitTask, TaskForm, clears } from "@/components/project/TaskForm";
 import { TaskPanel } from "@/components/project/TaskPanel";
@@ -259,6 +260,7 @@ function Give({ task: t, range, hours, give, ...ctx }: CardProps & { give: (t: T
     <div className={css.give}>
       <Facts task={t} nameOf={nameOf} />
       {t.reason && <p className={css.why}>{t.reason}</p>}
+      <Because task={t} />
       <fieldset>
         <legend className="label">Give this task to</legend>
         <div className={css.options}>
@@ -306,7 +308,7 @@ function About({ p, task: t, nameOf, colorOf, range, hours, close }: CardProps) 
     <div className={css.give}>
       <div className="row">{team(t).map((id) => <Tag key={id} person={colorOf(id)}>{nameOf(id)}</Tag>)}</div>
       <Facts task={t} nameOf={nameOf} />
-      {t.reason && <><h3 className="heading">{mine ? "Why you?" : `Why ${nameOf(t.owner_id)}?`}</h3><p>{t.reason}</p></>}
+      {t.reason && <><h3 className="heading">{mine ? "Why you?" : `Why ${nameOf(t.owner_id)}?`}</h3><p>{t.reason}</p><Because task={t} /></>}
       <p className="small muted">{who && `${mine ? "Your" : `${nameOf(who)}’s`} total is ${hoursText(hours.get(who) ?? 0)}. The fair range is ${rangeText(range)}. `}If something doesn&apos;t fit, ask {lead.name} to change it.</p>
       <div className="pop-end"><button type="button" className="btn" onClick={close}>Back to the plan</button></div>
     </div>

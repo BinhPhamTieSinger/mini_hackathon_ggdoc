@@ -1,6 +1,7 @@
 "use client";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { api } from "@/lib/client";
+import { type Evidence, markedLines } from "@/lib/evidence";
 import { readGithub, readPdf } from "@/lib/read";
 import { LIMITS } from "@/lib/rules";
 import { FilePick } from "./FilePick";
@@ -26,19 +27,38 @@ function Choices() {
   </div>;
 }
 
-type Profile = { skills: string[]; summary: string; source: string };
+type Profile = { skills: string[]; evidence: Evidence[]; summary: string; document: string; source: string };
+
+/** The student's own words with the evidence underlined, so they can see where each skill came from. */
+function Found({ document, evidence, off, at }: { document: string; evidence: Evidence[]; off: string[]; at: string | null }) {
+  const lines = markedLines(document, evidence.filter(e => !off.includes(e.skill)));
+  if (!lines.length) return null;
+  return <div>
+    <p className="label">Where we found them</p>
+    <div className={css.words} tabIndex={0} role="group" aria-label="Your text with the evidence underlined">
+      {lines.map((line, i) => <p key={i}>{line.map((x, n) => x.skills.length
+        ? <mark key={n} className={`found${at && x.skills.includes(at) ? " on" : ""}`} title={x.skills.join(", ")}>{x.text}</mark>
+        : <span key={n}>{x.text}</span>)}</p>)}
+    </div>
+  </div>;
+}
+
 function Import({ joinToken, onBusy, onFound }: { joinToken: string; onBusy: (busy: boolean) => void; onFound: () => void }) {
   const [found, setFound] = useState<Profile | null>(null);
   const [busy, setBusy] = useState<"pdf" | "github" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [off, setOff] = useState<string[]>([]);
+  const [at, setAt] = useState<string | null>(null);
   async function read(kind: "pdf" | "github", source: string, get: () => Promise<string>) {
     setBusy(kind);
     onBusy(true);
     setError(null);
     try {
-      const profile = await api<Omit<Profile, "source">>(`/api/join/${joinToken}/profile`, { body: { document: await get() } });
-      setFound({ ...profile, source });
+      const document = await get();
+      const answer = await api<Omit<Profile, "source" | "document">>(`/api/join/${joinToken}/profile`, { body: { document } });
+      setOff([]);
+      setFound({ ...answer, document, source });
       onFound();
     } catch (e) {
       const message = (e as Error).message;
@@ -73,10 +93,12 @@ function Import({ joinToken, onBusy, onFound }: { joinToken: string; onBusy: (bu
       <div className={css.pair}>
         {!!found.skills.length && <fieldset>
           <legend className="label">Skills we found. Turn off any that aren’t right.</legend>
-          <div className={css.chips}>{found.skills.map(s => <label className="btn" key={s}><input className="check" type="checkbox" name="found" value={s} defaultChecked />{s}</label>)}</div>
+          <div className={css.chips}>{found.skills.map(s => <label className="btn" key={s} onMouseEnter={() => setAt(s)} onMouseLeave={() => setAt(null)}>
+            <input className="check" type="checkbox" name="found" value={s} checked={!off.includes(s)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== s) : [...off, s])} onFocus={() => setAt(s)} onBlur={() => setAt(null)} />{s}</label>)}</div>
         </fieldset>}
         <div className="field"><label htmlFor="about">About you <span className="small muted">Up to 600 characters.</span></label><textarea className="input" id="about" name="about" maxLength={600} defaultValue={found.summary} rows={6} /></div>
       </div>
+      <Found document={found.document} evidence={found.evidence} off={off} at={at} />
     </div>}
   </div>;
 }
