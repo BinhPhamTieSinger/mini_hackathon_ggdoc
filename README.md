@@ -144,9 +144,11 @@ Upload a CV as a PDF or enter a GitHub username. AI suggests skills and a short 
 
 <img src="docs/images/evidence.jpg" width="520" alt="Skills AI found in a CV, next to the CV with the words behind each skill underlined">
 
-## Where AI is used, and what it costs
+## AI Usage
 
-AI drafts the plan and people agree to it. AI can also check finished work, and a teammate can overrule it. It never ranks people.
+### In the app
+
+The app uses one model, **Google Gemini 3.8 Flash**, called through [Runware](https://runware.ai) or straight from Google. AI drafts the plan and people agree to it. AI can also check finished work, and a teammate can overrule it. It never ranks people.
 
 | Step | AI calls | What is sent |
 | --- | --- | --- |
@@ -161,6 +163,32 @@ A group of four that uses the planning steps once makes about seven calls, plus 
 **A whole project costs about $0.16** for four students and 18 pieces of work, at Google's price from January 2027. In our tests AI found 66 of 67 skills, gave 74 of 74 tasks to the best person, and judged 40 of 40 pieces of work correctly after we fixed two mistakes. [How we tested it, and what it doesn't prove](docs/ai-check.md).
 
 The live demo runs on the developer's own key, so there are limits: 30 planning calls, 36 profile reads and 80 checks per project, and 400 calls a day for the whole site (`AI_DAILY_LIMIT`). To use your own key instead, run your own copy.
+
+### While building it
+
+- **Claude Code** (Anthropic) wrote most of the code, the tests and this README. The team chose the problem, the features and the look, tried each version on the live site, and decided what to change or remove. Commits made with it say so in their `Co-Authored-By` line.
+- **Claude** also made the pitch slides, the made-up sample project, and the made-up CVs and test cases in `eval/`.
+- **How we checked it:** `npm test` covers the rules, and we tested the AI against answers written down beforehand. [The report](docs/ai-check.md) includes what went wrong.
+
+## Pre-existing Code & Templates
+
+The repository started empty on 26 December 2026, with only the MIT license file. The app isn't built on a starter template. Everything since then is in the [commit history](https://github.com/BinhPhamTieSinger/mini_hackathon_ggdoc/commits/main).
+
+These existed before and were made by others:
+
+| What | Used for | License |
+| --- | --- | --- |
+| [Next.js](https://nextjs.org), [React](https://react.dev) | The website and its server | MIT |
+| [Base UI](https://base-ui.com) | Unstyled pop-ups, menus and other controls | MIT |
+| [Motion](https://motion.dev) | Animations | MIT |
+| [qrcode](https://github.com/soldair/node-qrcode) | The QR code for joining | MIT |
+| [unpdf](https://github.com/unjs/unpdf) | Reading text in PDFs | MIT |
+| [Google Gen AI SDK](https://github.com/googleapis/js-genai) | Calling Gemini directly | Apache 2.0 |
+| [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/) | Storage on the live site | MIT |
+| [TypeScript](https://www.typescriptlang.org) | Checking types while building | Apache 2.0 |
+| Mynerve and Recursive, from [Google Fonts](https://fonts.google.com) | The handwriting and the text | OFL 1.1 |
+
+While building, Claude Code also had three public guides to read: [impeccable](https://github.com/pbakaus/impeccable) and [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) for design, and [drawio-skill](https://github.com/agents365-ai/drawio-skill) for `docs/flow.drawio`. They aren't part of the app.
 
 ## Privacy
 
