@@ -4,7 +4,7 @@
 
 Live site: **https://splitty-groups.netlify.app** (choose "Open a sample project" to look around without signing up, and switch between the four members to see what each one can do)
 
-![A project as a floor plan: one room per person, and each task takes up as much floor as its hours](docs/images/map.jpg)
+![A project drawn as a floor plan: one room per person, and more floor space means more hours](docs/images/map.jpg)
 
 ## The problem
 
@@ -30,11 +30,9 @@ flowchart LR
 1. **Create.** The leader adds the deadline and the assignment, by pasting it or from a PDF.
 2. **Join.** Teammates scan a QR code. Nobody needs an account.
 3. **Divide.** AI lists the tasks and gives each one an owner, using what people are good at and want to learn. Plain code adds up the hours, and asks AI to try again if anyone is more than 20% from the average.
-4. **Agree.** The plan is a floor plan with one room per person, so an unfair split is easy to see. It locks only when every member has accepted the same version.
-5. **Tick.** The owner uploads a file or photo, or adds a link. AI confirms work it can read and that covers the task. A teammate checks the rest.
-6. **Professor.** The professor opens a read-only link and sees who did what, and what needs a second look. No login needed.
-
-The menu is a tower with these six parts as its floors. A dashed floor isn't open yet, and the sky moves from morning to night as the project goes on.
+4. **Agree.** The plan locks only when every member has accepted the same version.
+5. **Prove.** The owner uploads a file or photo, or adds a link. AI confirms work it can read and that covers the task. A teammate checks the rest.
+6. **Show.** The professor opens a read-only link and sees who did what, and what needs a second look. No login needed.
 
 ## Core features
 
@@ -48,7 +46,7 @@ The menu is a tower with these six parts as its floors. A dashed floor isn't ope
 | **History** | A Git-style tree of every proof added, sent back and confirmed |
 | **List** | Every task by person, with its proof |
 
-Each person has a color, and the pattern shows how a task stands. Dense lines are confirmed, wide lines are waiting for a check, plain isn't done, a red outline is overdue, a red corner was handed in late, and dotted isn't agreed yet. Color is never the only sign.
+Each person has one color everywhere. Dense lines mean confirmed, light lines mean waiting for a check, and plain means not done yet. A red outline is overdue, a red corner was handed in late, and yellow with a dotted edge isn't agreed yet.
 
 ### Know who really contributed
 
@@ -57,7 +55,7 @@ The professor's page has two parts. **Who did what** has one row per student, an
 ![One row per student: confirmed hours out of agreed hours, and flags that open the work behind them](docs/images/people.jpg)
 
 - **Agreed hours** are what someone first signed up for. Passing a task on doesn't lower them.
-- **Confirmed hours** were checked by a teammate or AI. Hours with thin proof or an AI flag are counted separately next to the total, so they can't pass as solid work.
+- **Confirmed hours** were checked by a teammate or AI. Hours with thin proof or an AI flag are listed as flagged next to the total, so they can't look like solid work.
 - **Flags** open the tasks behind them, and each task shows the proof next to what was asked.
 
 | Flag | When it appears |
@@ -127,8 +125,8 @@ This is counting, not judging. It can't tell whether 500 words are good ones, an
 - **Big task?** The leader or the owner can have AI split a task or subtask into 2 to 4 steps for the same person. The total hours stay the same, so the plan stays fair.
 - **Can't do your task?** Ask a teammate to take it over. When they say yes, the hours and the credit move to them, with a new due date if needed.
 - **Someone else did your task?** The leader can move it to them, even after proof was added. The reason, the old due date and what the first owner handed in stay visible to the professor.
-- **Too much for one person?** Several people can share a task. They split its hours evenly, it shows up in each of their rooms, and someone outside it has to do the check. Someone who shares a task can hand over just their own part.
-- **Missed the due date?** You can still hand it in. The work counts in full, but it keeps a red corner and is marked as late.
+- **Too much for one person?** Several people can share a task. They split its hours evenly, it appears in each of their rooms, and someone outside it has to do the check. Someone who shares a task can hand over just their own part.
+- **Missed the due date?** You can still hand it in. The work counts in full, but it stays marked as late.
 - **Task no longer needed?** The leader can delete any task or subtask that has no proof, isn't overdue and never changed hands. The deletion stays in the history.
 - **More work turns up?** The leader adds tasks or subtasks at any time. After the lock, each one counts only when its owner agrees.
 - **Someone never answers?** Before the lock, the leader can remove them, and their tasks go back to the list.
@@ -145,7 +143,7 @@ Upload a CV as a PDF or enter a GitHub username. AI suggests skills and a short 
 
 **AI has to show where it found each skill.** It quotes the exact words, and the page underlines them in the student's own text. Plain code checks that those words are really there. If they aren't, the skill is dropped ([`lib/evidence.ts`](lib/evidence.ts)). Tasks work the same way: next to each task, its owner sees the words of theirs that it was matched to. Nobody else receives those words.
 
-<img src="docs/images/evidence.jpg" width="520" alt="A CV with the words behind each skill underlined in green">
+<img src="docs/images/evidence.jpg" width="520" alt="Skills AI found in a CV, next to the CV with the words behind each skill underlined">
 
 ## Where AI is used, and what it costs
 
@@ -205,8 +203,5 @@ Next.js, React and TypeScript, with plain CSS and SVG. Hosted on Netlify, which 
 - `lib/files.ts`: checks each upload and reads the words in PDF, Word and text files.
 - `lib/read.ts`: turns a PDF or a public GitHub profile into text, in the browser.
 - `lib/store.ts`: one JSON document per project. Netlify Blobs in production, `.data/` locally. A save fails if someone else saved first, then retries on the new version.
-- `lib/evidence.ts`: finds the words AI quoted in the student's own text.
-- `lib/rooms.ts` and `lib/sketch.ts`: the floor plan, and the hand-drawn lines. Every line is worked out from a fixed seed, so it looks the same each time.
-- `lib/layout.ts`: the order and state of tasks.
-- `components/parts`: one file for each of the six parts. `components/draw` holds the drawings, `components/kit` the shared pieces, and `components/shell` the tower.
+- `lib/layout.ts`: positions for the map.
 - `docs/flow.drawio`: the full flow. Open it at https://app.diagrams.net.

@@ -25,8 +25,7 @@ export function TaskPanel({ id, close, onDone, ...ctx }: Ctx & { id: string; clo
   return (
     <div className={css.panel}>
       <TaskDetails task={t} tasks={p.tasks} members={p.members} />
-      {!p.locked_at && t.reason && <p className={css.quote}>{t.reason}</p>}
-      {!p.locked_at && <Because task={t} />}
+      {!p.locked_at && t.reason && <><p className={css.quote}>{t.reason}</p><Because task={t} /></>}
       <ProofBlock task={t} nameOf={nameOf} colorOf={colorOf} />
       {p.locked_at && <TaskActions {...ctx} task={t} panel onDone={onDone} />}
       {(split || lead) && (

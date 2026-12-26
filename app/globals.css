@@ -216,6 +216,10 @@ h3 { font-size: 15px; line-height: 22px; }
 /* A link or button that reads as text */
 .link { position: relative; color: var(--blue); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 
+/* Someone's own words, used as evidence */
+.quote { background: none; color: var(--text); font-weight: 500; text-decoration: underline 2px var(--line-blue); text-underline-offset: 4px; }
+.quote.on { background: var(--ink); color: var(--on-ink); box-shadow: 0 0 0 3px var(--ink); text-decoration-color: transparent; }
+
 /* Fields */
 .field { display: grid; gap: 8px; min-width: 0; }
 .field > label, .label { font-weight: 500; }
@@ -342,10 +346,6 @@ select.input { appearance: none; padding-right: 40px; background: var(--chevron)
 .enter-each > :nth-child(4) { animation-delay: 210ms; }
 .enter-each > :nth-child(n + 5) { animation-delay: 280ms; }
 .still .enter, .still .enter-each > * { animation: none; }
-
-/* Someone's own words, underlined with a green marker where AI found a skill in them */
-.found { background: none; color: var(--text); font-weight: 500; text-decoration: underline 3px var(--leaf); text-underline-offset: 4px; text-decoration-skip-ink: none; }
-.found.on { background: var(--ink); color: var(--on-ink); box-shadow: 0 0 0 3px var(--ink); text-decoration-color: transparent; }
 
 /* A native disclosure, for the few places that only hide text */
 summary { width: fit-content; min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; list-style: none; }

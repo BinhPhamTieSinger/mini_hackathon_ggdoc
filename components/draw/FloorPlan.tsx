@@ -80,7 +80,8 @@ export function FloorPlan({ members, tasks, look, size = "full", reason, notes, 
 
   const tap = !!onPick;
   const plan = useMemo(() => {
-    if (!width || !rooms.length) return null;
+    // Printing and hidden tabs can squeeze the page to a few pixels for a moment. Then there is nothing to draw in.
+    if (width <= f.inset * 2 || !rooms.length) return null;
     const count = rooms.reduce((a, r) => a + r.groups.flat().length, 0);
     const wide = big || width >= (small || bare ? 340 : 500);
     return floorPlan(rooms.map((r) => ({ weight: bare ? 1 : r.hours, groups: r.groups.map((g) => g.map((t) => t.estimated_hours)) })), {

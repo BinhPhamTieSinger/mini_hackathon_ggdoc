@@ -1,7 +1,6 @@
 "use client";
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { FloorPlan } from "@/components/draw/FloorPlan";
-import { Because } from "@/components/project/Because";
 import type { Ctx } from "@/components/project/ctx";
 import { RemoveMember, SplitTask, TaskForm, clears } from "@/components/project/TaskForm";
 import { TaskPanel } from "@/components/project/TaskPanel";
@@ -12,6 +11,7 @@ import { Word, word } from "@/lib/people";
 import { BY_LEADER, balance, isOn, splitProblem, team } from "@/lib/rules";
 import type { Task } from "@/lib/types";
 import { aiProblem } from "./problem";
+import { Because } from "@/components/project/Because";
 import css from "./Agree.module.css";
 
 /** Everyone within 20% of the average is fair. The rules decide who is outside it; these numbers are for the screen. */
