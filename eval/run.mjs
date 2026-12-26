@@ -1,13 +1,15 @@
 // Runs every case in cases.mjs through a running copy of Splitty, exactly as a browser would, and counts the right answers.
-//   node eval/run.mjs https://your-copy.netlify.app out.json [folder with extra cases]
-// It makes about 50 AI calls. Nothing here changes a prompt or repeats a case until it passes.
+//   SET=easy|hard|facts node eval/run.mjs https://your-copy.netlify.app out.json [folder with extra cases]
+// The easy set makes about 50 AI calls. ONLY=checks runs one step. Nothing here changes a prompt or repeats a case until it passes.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { readGithub, readPdf } from "../lib/read.ts";
 import * as easy from "./cases.mjs";
 import * as hard from "./hard.mjs";
+import * as facts from "./facts.mjs";
 
 const [base = "http://localhost:3210", out = "eval-results.json", extra] = process.argv.slice(2);
-const { BAD_WORK, BRIEFS, CVS, GROUPS, GOOD_WORK = [] } = process.env.HARD ? hard : easy;
+const { BAD_WORK, BRIEFS, CVS, GROUPS, GOOD_WORK = [] } = { easy, hard, facts }[process.env.SET || "easy"];
+const only = process.env.ONLY;
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const call = async (path, body, token) => {
   const form = body instanceof FormData;
@@ -33,7 +35,7 @@ function pdf(text) {
 }
 
 const phase = {};
-const run = async (name, go) => { const from = new Date().toISOString(); const cases = await go(); phase[name] = { from, to: new Date().toISOString(), cases }; console.log(name, "finished"); };
+const run = async (name, go) => { if (only && only !== name) return; const from = new Date().toISOString(); const cases = await go(); phase[name] = { from, to: new Date().toISOString(), cases }; console.log(name, "finished"); };
 
 await run("profiles", async () => {
   const p = await start("CV test", "A group report.", "Test");
@@ -70,7 +72,7 @@ const divide = async (g) => {
   return { name: g.name, seconds, hours, fair: Object.values(hours).every((h) => Math.abs(h - avg) <= avg * 0.2 + 1e-9), picks: g.tasks.map((t) => { const x = data.tasks.find((y) => y.title === t.title); return { task: t.title, best: t.best, got: nameOf(x.owner_id), right: [t.best].flat().includes(nameOf(x.owner_id)), reason: x.reason }; }) };
 };
 const demo = extra && existsSync(extra) ? JSON.parse(readFileSync(`${extra}/freshwait-demo.json`)) : null;
-await run("divide", () => each([...GROUPS, ...(demo && !process.env.HARD ? [{
+await run("divide", () => each([...GROUPS, ...(demo && !GOOD_WORK.length ? [{
   name: "Real plan", brief: demo.project.brief, people: Object.fromEntries(demo.members.map((m) => [m.name, `Good at: ${m.strengths}. Wants to learn: ${m.wants_to_learn}. Free: ${m.free_time}.`])),
   tasks: demo.tasks.map((t) => ({ title: t.title, best: t.owner, hours: t.hours })),
 }] : [])], divide, 3));
@@ -84,7 +86,7 @@ await run("list", () => each(BRIEFS, async (b, i) => {
 }));
 
 await run("checks", async () => {
-  const good = demo && !process.env.HARD ? demo.tasks.flatMap((t) => t.proof.filter((x) => x.url?.endsWith(".pdf")).slice(-1).map((x) => ({ expect: "pass", title: t.title, description: "", hours: t.hours, note: x.note, file: x.url.split("/").pop() }))) : [];
+  const good = demo && !GOOD_WORK.length ? demo.tasks.flatMap((t) => t.proof.filter((x) => x.url?.endsWith(".pdf")).slice(-1).map((x) => ({ expect: "pass", title: t.title, description: "", hours: t.hours, note: x.note, file: x.url.split("/").pop() }))) : [];
   // The same real files handed in for the wrong task.
   const wrong = good.map((g, i) => ({ ...good[(i + 3) % good.length], file: g.file, expect: "flag", hours: 1, note: "Here is my finished work.", why: "a real file for another task" }));
   const bad = BAD_WORK.map((b) => ({ ...b, expect: "flag", hours: 1, note: "Here is my finished work." }));

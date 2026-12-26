@@ -185,8 +185,9 @@ export function readTasks(raw: unknown, deadline: string, from = today()): Draft
 
 const REVIEW = `You check whether finished work covers one task of a student group project.
 "work" is what the student handed in. Judge only the work itself, against "task". Use "brief" only to understand the task.
-- verdict "pass": the work is here and it covers what the task asks for. It doesn't have to be perfect.
+- verdict "pass": the work is here, it covers what the task asks for, and nothing in it is clearly untrue. It doesn't have to be perfect.
 - verdict "flag": there is a clear gap. The work is about something else, a part the task asks for is missing, or the text only claims the work was done.
+- Before you choose "pass", check the numbers and facts. Do sums, totals, counts and shares fit together? Shares may add up to more than 100% only when people could choose several answers. Does a well-known date, place or fact look wrong? If something can't be right, the verdict is "unsure" and the note says what to check. Don't doubt things you simply can't know, such as the group's own results.
 - verdict "unsure": anything else, for example when the work depends on pictures, a design or an event, or when the text was cut off before the end. When you hesitate, choose "unsure".
 - "note": one short, neutral sentence for the group. For "flag", say what is missing. Never comment on the student, and never give a grade or a level.
 - Do not guess whether AI wrote the work.
