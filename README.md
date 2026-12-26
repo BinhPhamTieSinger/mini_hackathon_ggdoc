@@ -234,3 +234,11 @@ Next.js, React and TypeScript, with plain CSS and SVG. Hosted on Netlify, which 
 - `lib/store.ts`: one JSON document per project. Netlify Blobs in production, `.data/` locally. A save fails if someone else saved first, then retries on the new version.
 - `lib/layout.ts`: positions for the map.
 - `docs/flow.drawio`: the full flow. Open it at https://app.diagrams.net.
+
+## Team nvindia
+
+Made at MiniHack 2026, by GDG on Campus VinUni and HUST.
+
+- [@BinhPhamTieSinger](https://github.com/BinhPhamTieSinger): app development, AI and testing
+- [@MiataPear](https://github.com/MiataPear): the hand-drawn interface
+- [@chianh06102008](https://github.com/chianh06102008): problem and idea, pitch, demo data and live-site testing
