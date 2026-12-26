@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { AppError, LIMITS, balance, clampDue, clampHours, clampStart, splitHours, today } from "./rules.ts";
 import type { AICheck, Project, Task } from "./types.ts";
 
@@ -110,16 +110,20 @@ export function readJson(text: string): unknown {
 }
 
 /** Gemini through Runware. It has no documented schema setting, so the schema goes in the prompt and our own checks do the enforcing. */
-async function askRunware(apiKey: string, system: string, input: unknown, schema: unknown, signal: AbortSignal): Promise<unknown> {
-  const res = await fetch(`${process.env.RUNWARE_BASE_URL || "https://api.runware.ai/v1"}/chat/completions`, {
+async function askRunware(apiKey: string, system: string, input: unknown, schema: unknown, signal: AbortSignal, quick: boolean): Promise<unknown> {
+  const send = (effort: object) => fetch(`${process.env.RUNWARE_BASE_URL || "https://api.runware.ai/v1"}/chat/completions`, {
     method: "POST",
     signal,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
       model: process.env.RUNWARE_MODEL || "google:gemini@3.8-flash",
       messages: [{ role: "user", content: `${system}\n\nReply with one JSON object and nothing else. It must match this JSON schema:\n${JSON.stringify(schema)}\n\nDATA:\n${JSON.stringify(input)}` }],
+      ...effort,
     }),
   });
+  let res = await send(quick ? { reasoning_effort: "low" } : {});
+  // Better a slower answer than none, if the host ever stops accepting that setting.
+  if (quick && res.status === 400) res = await send({});
   const body = await res.text();
   if (!res.ok) throw new Error(`Runware ${res.status}: ${body}`);
   const answer = JSON.parse(body);
@@ -128,11 +132,11 @@ async function askRunware(apiKey: string, system: string, input: unknown, schema
   return readJson(answer.choices[0].message.content);
 }
 
-async function askGoogle(apiKey: string, system: string, input: unknown, schema: unknown, abortSignal: AbortSignal): Promise<unknown> {
+async function askGoogle(apiKey: string, system: string, input: unknown, schema: unknown, abortSignal: AbortSignal, quick: boolean): Promise<unknown> {
   const res = await new GoogleGenAI({ apiKey }).models.generateContent({
     model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
     contents: JSON.stringify(input),
-    config: { systemInstruction: system, responseMimeType: "application/json", responseJsonSchema: schema, abortSignal },
+    config: { systemInstruction: system, responseMimeType: "application/json", responseJsonSchema: schema, abortSignal, ...(quick && { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }) },
   });
   return readJson(res.text ?? "");
 }
@@ -140,12 +144,13 @@ async function askGoogle(apiKey: string, system: string, input: unknown, schema:
 /** Netlify stops a request after 30 seconds. Giving up earlier leaves time to save and to say what went wrong. */
 const AI_TIME = 25_000;
 
-async function ask(system: string, input: unknown, schema: unknown, timeout = AI_TIME): Promise<unknown> {
+/** `quick` asks for less thinking. It's for long answers, which would otherwise run out of time. */
+async function ask(system: string, input: unknown, schema: unknown, timeout = AI_TIME, quick = false): Promise<unknown> {
   const { RUNWARE_API_KEY, GEMINI_API_KEY } = process.env;
   if (!RUNWARE_API_KEY && !GEMINI_API_KEY) throw new AppError(503, "AI isn't set up on this site yet. You can add and assign tasks by hand.");
   const signal = AbortSignal.timeout(timeout);
   try {
-    return RUNWARE_API_KEY ? await askRunware(RUNWARE_API_KEY, system, input, schema, signal) : await askGoogle(GEMINI_API_KEY!, system, input, schema, signal);
+    return RUNWARE_API_KEY ? await askRunware(RUNWARE_API_KEY, system, input, schema, signal, quick) : await askGoogle(GEMINI_API_KEY!, system, input, schema, signal, quick);
   } catch (e) {
     console.error("AI call failed:", e instanceof Error ? e.message.slice(0, 300) : e);
     throw new AppError(502, "AI didn't answer properly. Try again, or do this step by hand.");
@@ -239,7 +244,7 @@ export async function splitTask(p: Project, t: Task): Promise<Part[]> {
 }
 
 export async function listTasks(p: Project): Promise<DraftTask[]> {
-  const raw = await ask(LIST_TASKS, { brief: p.brief_text, today: today(), deadline: p.deadline, number_of_members: p.members.length }, TASKS_SCHEMA);
+  const raw = await ask(LIST_TASKS, { brief: p.brief_text, today: today(), deadline: p.deadline, number_of_members: p.members.length }, TASKS_SCHEMA, AI_TIME, true);
   const tasks = readTasks(raw, p.deadline);
   if (tasks.length < p.members.length) throw new AppError(502, "AI returned too few tasks. Try again, or add them by hand.");
   return tasks;

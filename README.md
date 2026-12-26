@@ -40,7 +40,7 @@ flowchart LR
 
 | View | What it shows |
 | --- | --- |
-| **Map** | Project, people, tasks and subtasks as a mind map in 2D, or as towers in 3D |
+| **Map** | Project, people, tasks and subtasks as a mind map |
 | **Timeline** | A Gantt chart with subtasks and today's date |
 | **Activity** | One square per person per day, like GitHub contributions, plus who did what |
 | **History** | A Git-style tree of every proof added, sent back and confirmed |
@@ -48,11 +48,9 @@ flowchart LR
 
 Green is confirmed, yellow was handed in late, red is overdue, grey is waiting for a check, dashed isn't done, and dotted isn't agreed yet.
 
-![Tasks as towers on a 3D grid, where taller means more hours](docs/images/city.jpg)
-
 ### Know who really contributed
 
-The professor's page opens with one row per student:
+The professor's page has two parts. **Who did what** has one row per student, and **History** shows when it happened. Any task opens from either one.
 
 ![One row per student: confirmed hours out of agreed hours, and flags that open the work behind them](docs/images/people.jpg)
 
@@ -199,5 +197,5 @@ Next.js, React and TypeScript, with plain CSS and SVG. Hosted on Netlify, which 
 - `lib/files.ts`: checks each upload and reads the words in PDF, Word and text files.
 - `lib/read.ts`: turns a PDF or a public GitHub profile into text, in the browser.
 - `lib/store.ts`: one JSON document per project. Netlify Blobs in production, `.data/` locally. A save fails if someone else saved first, then retries on the new version.
-- `lib/layout.ts`: positions for the 2D map and the 3D towers.
+- `lib/layout.ts`: positions for the map.
 - `docs/flow.drawio`: the full flow. Open it at https://app.diagrams.net.

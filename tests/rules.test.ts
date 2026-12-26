@@ -4,7 +4,7 @@ import { checkAssignments, readJson, readParts, readProfileAnswer, readReview, r
 import { docId } from "../lib/doc.ts";
 import { accept, answerOffer, answerTask, applyReview, balance, canReplace, cancelOffer, checkDeadline, deleteProblem, log, offerHours, requireSeen, setDeadline, versionOf, voteLeader, votesNeeded, filesOf, flagsOf, isTardy, replyToFlag, offerTask, reviewProblem, sharesOf, clampDue, clampStart, contribution, isOverdue, isWebLink, memberView, planChanged, professorView, removeMember, reviewProof, splitHours, splitProblem, statusOf, submitProof, thinness, upgrade } from "../lib/rules.ts";
 import { checkFile, fileText } from "../lib/files.ts";
-import { mapLayout, cityLayout, groups } from "../lib/layout.ts";
+import { mapLayout, groups } from "../lib/layout.ts";
 import { sampleProject } from "../lib/sample.ts";
 
 const ids = { id: "sample-id", join: "j", view: "v", token_hash: "h" };
@@ -529,7 +529,6 @@ test("everyone who shares a task is connected to it, in every view", () => {
   const phone = mapLayout(p.members, p.tasks as never, 360);
   assert.equal(phone.nodes.filter((n) => n.row?.task.id === t.id).length, 2); // no room for lines, so it's listed under both
   assert.equal(new Set(phone.nodes.map((n) => n.key)).size, phone.nodes.length);
-  assert.deepEqual(cityLayout(p.members, p.tasks as never).links.map((l) => l.key), [`${t.id}+minh`]);
   assert.deepEqual(groups(p.members, p.tasks as never, true).filter((g) => g.rows.some((x) => x.task.id === t.id)).map((g) => g.person.id), ["minh", "lan"]);
 });
 

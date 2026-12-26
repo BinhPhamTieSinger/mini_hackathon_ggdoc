@@ -4,7 +4,6 @@ import { dayOf, shortDate } from "@/lib/client";
 import type { Person } from "@/lib/layout";
 import { namer } from "@/lib/rules";
 import type { HistoryEvent, ProfessorTask } from "@/lib/types";
-import { City } from "./City";
 import { Contribution } from "./Contribution";
 import { Graph } from "./Graph";
 import { History } from "./History";
@@ -18,16 +17,13 @@ export type Tab = keyof typeof TABS;
 type Props = {
   name: string; members: Person[]; tasks: ProfessorTask[]; events: HistoryEvent[]; created_at: string; deadline: string;
   tabs: Tab[]; list?: ReactNode; tools?: ReactNode;
-  /** Puts who did what above the tabs instead of inside Activity. */
-  people?: boolean;
   /** What opens when a task is picked. Defaults to a read-only card. */
   detail?: (id: string) => ReactNode;
 };
 
-/** One project, seen five ways. */
-export function Views({ name, members, tasks, events, created_at, deadline, tabs, list, tools, people, detail }: Props) {
+/** One project, seen five ways. For the group: the professor gets contribution and history on one page. */
+export function Views({ name, members, tasks, events, created_at, deadline, tabs, list, tools, detail }: Props) {
   const [tab, setTab] = useState<Tab>(tabs[0]);
-  const [flat, setFlat] = useState(true);
   const [open, setOpen] = useState<string | null>(null);
   const id = useId();
   const from = dayOf(created_at);
@@ -39,27 +35,18 @@ export function Views({ name, members, tasks, events, created_at, deadline, tabs
   };
   return (
     <div className="stack-lg">
-      {people && <Contribution members={members} tasks={tasks} pick={setOpen} />}
-      <div className="views-top" style={people ? { marginTop: 32 } : undefined}>
+      <div className="views-top">
         <div className="tabs" role="tablist" aria-label="Views" onKeyDown={(e) => { if (e.key === "ArrowRight") move(1); if (e.key === "ArrowLeft") move(-1); }}>
           {tabs.map((t) => <button key={t} id={`${id}-${t}`} type="button" role="tab" aria-selected={t === tab} aria-controls={`${id}-panel`} tabIndex={t === tab ? 0 : -1} onClick={() => setTab(t)}>{TABS[t]}</button>)}
         </div>
-        {(tab === "map" || tools) && <div className="row">
-          {tab === "map" && (
-            <div className="seg" role="group" aria-label="Map style">
-              <button type="button" aria-pressed={flat} onClick={() => setFlat(true)}>2D</button>
-              <button type="button" aria-pressed={!flat} onClick={() => setFlat(false)}>3D</button>
-            </div>
-          )}
-          {tools}
-        </div>}
+        {tools && <div className="row">{tools}</div>}
       </div>
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} className="stack-lg">
-        {tab === "map" && (flat ? <TaskMap name={name} members={members} tasks={tasks} pick={setOpen} /> : <City members={members} tasks={tasks} pick={setOpen} />)}
+        {tab === "map" && <TaskMap name={name} members={members} tasks={tasks} pick={setOpen} />}
         {tab === "timeline" && <Timeline members={members} tasks={tasks} from={from} to={deadline} pick={setOpen} />}
         {(tab === "map" || tab === "timeline") && <Legend />}
-        {tab === "activity" && <><Graph members={members} tasks={tasks} from={from} to={deadline} fill />{!people && <><h3>Who did what</h3><Contribution members={members} tasks={tasks} pick={setOpen} /></>}</>}
-        {tab === "history" && <History members={members} events={events} />}
+        {tab === "activity" && <><Graph members={members} tasks={tasks} from={from} to={deadline} fill /><h3>Who did what</h3><Contribution members={members} tasks={tasks} pick={setOpen} /></>}
+        {tab === "history" && <History members={members} events={events} tasks={tasks} pick={setOpen} />}
         {tab === "list" && list}
       </div>
       {task && <Sheet label={task.title} close={() => setOpen(null)}>{detail ? detail(task.id) : <TaskCard task={task} tasks={tasks} members={members} />}</Sheet>}
@@ -67,14 +54,14 @@ export function Views({ name, members, tasks, events, created_at, deadline, tabs
   );
 }
 
-/** The 3D view on its own, for the home page. */
-export function CityCard({ members, tasks }: { members: Person[]; tasks: ProfessorTask[] }) {
+/** The history on its own, for the home page. */
+export function SampleHistory(props: { members: Person[]; events: HistoryEvent[]; tasks: ProfessorTask[] }) {
   const [open, setOpen] = useState<string | null>(null);
-  const task = tasks.find((t) => t.id === open);
+  const task = props.tasks.find((t) => t.id === open);
   return (
     <>
-      <City members={members} tasks={tasks} pick={setOpen} height={400} />
-      {task && <Sheet label={task.title} close={() => setOpen(null)}><TaskCard task={task} tasks={tasks} members={members} /></Sheet>}
+      <History {...props} pick={setOpen} first={6} />
+      {task && <Sheet label={task.title} close={() => setOpen(null)}><TaskCard task={task} tasks={props.tasks} members={props.members} /></Sheet>}
     </>
   );
 }
@@ -109,7 +96,8 @@ export function TaskFacts({ task: t, tasks, members }: { task: ProfessorTask; ta
   );
 }
 
-function TaskCard(props: { task: ProfessorTask; tasks: ProfessorTask[]; members: Person[] }) {
+/** A task as anyone may see it, without buttons that change it. */
+export function TaskCard(props: { task: ProfessorTask; tasks: ProfessorTask[]; members: Person[] }) {
   const nameOf = namer(props.members);
   return (
     <div className="stack-lg">

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { hoursText } from "@/lib/client";
 import type { Person } from "@/lib/layout";
-import { type Flag, contribution, namer } from "@/lib/rules";
+import { type Flag, contribution, isOn, namer } from "@/lib/rules";
 import type { ProfessorTask } from "@/lib/types";
 import type { PickTask } from "./TaskMap";
 import { Mark, QUALITY, stateText } from "./ui";
@@ -28,6 +28,7 @@ export function Contribution({ members, tasks, pick }: { members: Person[]; task
           const chips = [
             ...KINDS.map(({ kind, say }) => ({ key: kind as string, ids: r.flags.filter((f) => f.kind === kind).map((f) => f.id), say })),
             ...[...new Set(r.moved.map((x) => x.to))].map((to) => ({ key: `to-${to}`, ids: r.moved.filter((x) => x.to === to).map((x) => x.id), say: (n: number) => `${n} task${n > 1 ? "s" : ""} moved to ${nameOf(to)}` })),
+            { key: "all", ids: tasks.filter((t) => isOn(t, r.id)).map((t) => t.id), say: (n: number) => `${n} task${n > 1 ? "s" : ""}` },
           ].filter((c) => c.ids.length);
           const shown = chips.find((c) => `${r.id} ${c.key}` === open);
           const solid = r.hours - r.flagged;
@@ -51,7 +52,7 @@ export function Contribution({ members, tasks, pick }: { members: Person[]; task
                     ))}
                   </ul>
                 )}
-                <p className="small muted">{Math.round(r.share * 100)}% of the group&apos;s confirmed hours. {r.quality ? `Proof mostly ${QUALITY[Math.round(r.quality)].toLowerCase()}. ` : ""}Checked {r.checks} for others.</p>
+                {shown?.key === "all" && <p className="small muted">{Math.round(r.share * 100)}% of the group&apos;s confirmed hours. {r.quality ? `Proof mostly ${QUALITY[Math.round(r.quality)].toLowerCase()}. ` : ""}Checked {r.checks} for others.</p>}
               </div>
             </li>
           );

@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { clock, dayOf, shortDate } from "@/lib/client";
 import type { Person } from "@/lib/layout";
-import type { HistoryEvent } from "@/lib/types";
+import type { HistoryEvent, ProfessorTask } from "@/lib/types";
+import type { PickTask } from "./TaskMap";
 import { QUALITY, Quality } from "./ui";
 
 const ROW = 60;
@@ -44,10 +45,11 @@ function say(e: HistoryEvent, nameOf: (id?: string | null) => string): [string, 
 }
 
 /** Git-style tree. The left line is the group, and each person's work branches off and merges back once it's confirmed. */
-export function History({ members, events }: { members: Person[]; events: HistoryEvent[] }) {
+export function History({ members, events, tasks, pick, first = 12 }: { members: Person[]; events: HistoryEvent[]; tasks: ProfessorTask[]; pick: PickTask; first?: number }) {
   const [all, setAll] = useState(false);
   const newest = [...events].reverse();
-  const shown = all || newest.length <= 14 ? newest : newest.slice(0, 12);
+  const shown = all || newest.length <= first + 2 ? newest : newest.slice(0, first);
+  const known = new Set(tasks.map((t) => t.id));
   const nameOf = (id?: string | null) => members.find((m) => m.id === id)?.name ?? "someone";
   const lane = (id?: string | null) => { const i = members.findIndex((m) => m.id === id); return i < 0 ? 10 : FIRST + i * LANE; };
   const y = (i: number) => HEAD + i * ROW + ROW / 2;
@@ -85,7 +87,7 @@ export function History({ members, events }: { members: Person[]; events: Histor
             const [title, detail] = say(e, nameOf);
             return (
               <li key={i} style={{ height: ROW }}>
-                <span className="history-title">{title}</span>
+                {e.task_id && known.has(e.task_id) ? <button type="button" className="history-title" onClick={() => pick(e.task_id!)}>{title}</button> : <span className="history-title">{title}</span>}
                 <span className="small muted history-meta">
                   <span className={e.type === "confirmed" ? "plus" : e.type === "returned" ? "minus" : e.type === "proof" && e.late ? "amber" : undefined}>{detail}</span>
                   <span>{shortDate(dayOf(e.at))}<span className="wide-only">, {clock(e.at)}</span></span>

@@ -10,7 +10,7 @@ import { Mark, Quality } from "./ui";
 const useMeasure = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** Width of an element, so layouts can be worked out in real pixels. */
-export function useWidth(start: number) {
+function useWidth(start: number) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(start);
   useMeasure(() => {
