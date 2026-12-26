@@ -113,8 +113,9 @@ await run("story", () => each(STORIES, async (s) => {
     name: s.name, seconds: [list.seconds, seconds], hours, fair: Object.values(hours).every((h) => Math.abs(h - avg) <= avg * 0.2 + 1e-9),
     people: people.map((x, i) => ({ name: x.name, document: x.document, evidence: read[i].evidence })),
     tasks: data.tasks.map((t) => ({ title: t.title, description: t.description, hours: t.estimated_hours, skill: t.skill, owner: nameOf(t.owner_id), reason: t.reason })),
-    // Someone who fits has to own at least one task for each part of the assignment.
-    parts: Object.entries(s.parts).map(([part, [find, best]]) => { const own = data.tasks.filter((t) => find.test(t.title)).map((t) => nameOf(t.owner_id)); return { part, best, own, right: own.length > 0 && own.every((o) => best.includes(o)) }; }),
+    // A title can name two parts, such as "Put the video on the website". Its owner has to fit one of them. Tasks that name no part aren't counted.
+    picks: data.tasks.flatMap((t) => { const on = Object.entries(s.parts).filter(([, [find]]) => find.test(t.title)); return on.length ? [{ task: t.title, parts: on.map(([part]) => part), got: nameOf(t.owner_id), right: on.some(([, [, best]]) => best.includes(nameOf(t.owner_id))) }] : []; }),
+    missing: Object.entries(s.parts).filter(([, [find]]) => !data.tasks.some((t) => find.test(t.title))).map(([part]) => part),
     quotes: await quotes(p, tokens),
   };
 }, 2));

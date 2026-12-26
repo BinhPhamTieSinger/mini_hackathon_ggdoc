@@ -14,7 +14,7 @@ Cover everything the brief requires. Make small tasks of about 1 to 4 hours each
 Give every task a realistic due_date (YYYY-MM-DD) between today and the deadline, in a sensible working order. Spread the dates out instead of putting them all at the end.
 Give every task a start_date (YYYY-MM-DD) on or before its due_date. When one task needs another to be finished first, start it after that one is due.
 "skill" is a short phrase such as "data analysis" or "writing".
-"strengths" is what each member wrote about themselves. Use it only to decide where one task ends and the next begins, so that work needing different skills lands in different tasks and each task suits one kind of person. The brief alone decides what has to be done: never add, drop or change work because of what someone is good at. Never mention members or what they wrote in a task.
+"strengths" is what each member wrote about themselves. Use it only to decide where one task ends and the next begins, so that work needing different skills lands in different tasks and each task suits one kind of person. Then add up the hours that suit each member: these totals have to come out about equal. Where one member would get much more, cut that work into smaller tasks and leave at least one that anybody could do. The brief alone decides what has to be done: never add, drop or change work because of what someone is good at. Never mention members or what they wrote in a task.
 Only when a piece of work needs more than about 4 hours, break it up: list a main task for putting it together, and list its parts as separate tasks whose "part_of" is the exact title of that main task. Every task has its own hours, so don't count the same work twice. Everywhere else, "part_of" is an empty string.
 ${RULES}`;
 
