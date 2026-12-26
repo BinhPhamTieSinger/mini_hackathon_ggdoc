@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { hoursText, stamp } from "@/lib/client";
-import { type Kind, kindOf } from "@/lib/layout";
-import { isOverdue, thinness } from "@/lib/rules";
+import { hoursText, names, stamp } from "@/lib/client";
+import { type Kind, kindOf, look } from "@/lib/layout";
+import { isOverdue, isTardy, team, thinness } from "@/lib/rules";
 import type { ProfessorTask } from "@/lib/types";
 import { Icon } from "./icons";
 
@@ -83,7 +83,7 @@ export function Hours({ tasks, plan = false }: { tasks: ProfessorTask[]; plan?: 
   return (
     <span className="hours" aria-hidden="true">
       {sorted.flatMap((t) => Array.from({ length: Math.ceil(t.estimated_hours) }, (_, i) => (
-        <i key={t.id + i} className={`${plan ? "" : kindOf(t)} ${i + 1 > t.estimated_hours ? "half" : ""}`} />
+        <i key={t.id + i} className={`${plan ? "" : look(t)} ${i + 1 > t.estimated_hours ? "half" : ""}`} />
       )))}
     </span>
   );
@@ -91,10 +91,18 @@ export function Hours({ tasks, plan = false }: { tasks: ProfessorTask[]; plan?: 
 
 export const STATE: Record<Kind, string> = { todo: "Not done yet", submitted: "Waiting for a check", done: "Confirmed", late: "Overdue", new: "Not agreed yet" };
 
+export const stateText = (t: ProfessorTask) => `${STATE[kindOf(t)]}${isTardy(t) ? ", handed in late" : ""}`;
+
+/** Who shares a task, and what each of them gets for it. */
+export function SharedBy({ task: t, nameOf }: { task: ProfessorTask; nameOf: (id: string | null) => string }) {
+  const all = team(t);
+  return all.length > 1 ? <span className="small muted">Shared by {names(all.map(nameOf))}, {hoursText(t.estimated_hours / all.length)} each</span> : null;
+}
+
 export function Mark({ task }: { task: ProfessorTask }) {
   const kind = kindOf(task);
   return (
-    <span className={`mark ${kind}`} role="img" aria-label={STATE[kind]}>
+    <span className={`mark ${look(task)}`} role="img" aria-label={stateText(task)}>
       {kind === "done" && <Icon name="check" size={13} />}{kind === "late" && <Icon name="minus" size={13} />}
     </span>
   );
@@ -160,9 +168,10 @@ export function Proof({ task, nameOf }: { task: ProfessorTask; nameOf: (id: stri
       {task.proof_note && <p className="proof">{task.proof_note}</p>}
       {thin ? <p className="small"><b className="tag">Thin proof</b> {thin}</p> : task.proof_words !== null && <p className="small muted">The doc had {task.proof_words.toLocaleString("en-US")} words when it was added.</p>}
       {task.quality && <p className="row small" style={{ gap: 8 }}><Quality value={task.quality} />{QUALITY[task.quality]} proof</p>}
+      {task.ai_check && <p className="small"><b className="tag">{task.ai_check.verdict === "pass" ? "Checked by AI" : "AI wasn't sure"}</b> {task.ai_check.summary}</p>}
       {task.checks.map((c) => <p key={c.by} className="small">{nameOf(c.by)} checked: {c.note}</p>)}
       <p className="small muted">
-        Proof added {stamp(task.submitted_at)}.{" "}
+        Proof added {stamp(task.submitted_at)}{isTardy(task) && <span className="amber">, after the due date</span>}.{" "}
         {task.confirmed_at ? `Confirmed by ${nameOf(task.confirmed_by)}, ${stamp(task.confirmed_at)}.` : "Not confirmed yet."}
       </p>
     </div>

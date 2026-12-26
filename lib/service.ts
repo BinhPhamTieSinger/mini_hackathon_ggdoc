@@ -1,12 +1,13 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { type Profile, assignTasks, listTasks, readProfile, splitTask } from "./ai.ts";
-import { docWords } from "./doc.ts";
+import { type Profile, assignTasks, listTasks, readProfile, reviewWork, splitTask } from "./ai.ts";
+import { docText, docWords } from "./doc.ts";
 import {
-  AppError, BY_LEADER, LIMITS, accept, answerTask, clampHours, clampStart, findTask, isDate, log, memberView, planChanged, professorView,
-  removeMember, requireLeader, requireUnlocked, reviewProof, splitProblem, submitProof, today,
+  AppError, BY_LEADER, LIMITS, accept, answerOffer, answerTask, applyReview, cancelOffer, clampHours, clampStart, findTask, isDate, isOn, log, maxPartners, memberView,
+  offerTask, planChanged, professorView,
+  removeMember, requireLeader, requireUnlocked, reviewProblem, reviewProof, splitProblem, submitProof, today,
 } from "./rules.ts";
 import { sampleProject } from "./sample.ts";
-import { createProject, loadProject, updateProject } from "./store.ts";
+import { createProject, loadProject, spendToday, updateProject } from "./store.ts";
 import type { Member, MemberView, Project, Task } from "./types.ts";
 
 type Body = Record<string, unknown>;
@@ -29,9 +30,14 @@ function newMember(name: string, is_leader: boolean, profile_text = ""): { membe
 }
 
 function whoIs(p: Project, token: string | null): Member {
-  const m = token && p.members.find((x) => x.token_hash && same(x.token_hash, hash(token)));
+  const [key, as] = (token ?? "").split("~");
+  const m = key && p.members.find((x) => x.token_hash && same(x.token_hash, hash(key)));
   if (!m) throw new AppError(401, "This browser hasn't joined the project.");
-  return m;
+  if (!as) return m;
+  // Only the made-up people in a sample project can be tried on. In a real one, everyone is only themselves.
+  const other = p.is_sample && p.members.find((x) => x.id === as);
+  if (!other) throw new AppError(401, "You can only switch people in a sample project.");
+  return other;
 }
 
 function splitToken(token: string): [string, string] {
@@ -47,7 +53,7 @@ export async function create(body: Body) {
   const p: Project = {
     id: newId(), name: text(body.name, "Project name", LIMITS.project), brief_text: text(body.brief_text, "The assignment brief", LIMITS.brief),
     deadline, created_at: new Date().toISOString(), locked_at: null, join_secret: secret(), view_secret: secret(),
-    plan_version: 0, ai_calls: 0, profile_calls: 0, is_sample: false, members: [member], tasks: [], events: [],
+    plan_version: 0, ai_calls: 0, profile_calls: 0, review_calls: 0, is_sample: false, members: [member], tasks: [], events: [],
   };
   log(p, "created", member, p.created_at);
   await createProject(p);
@@ -94,6 +100,7 @@ export async function draftProfile(joinToken: string, body: Body): Promise<Profi
     if (p.profile_calls >= LIMITS.profileCalls) throw new AppError(429, "This project has used all its file reads. Answer the questions below instead.");
     p.profile_calls += 1;
   });
+  await spendToday();
   return readProfile(document);
 }
 
@@ -110,8 +117,8 @@ export async function view(id: string, token: string | null): Promise<MemberView
 }
 
 const blank = () => ({
-  parent_id: null, pending: false, status: "todo" as const, proof_type: null, proof_value: null, proof_note: null, proof_words: null,
-  submitted_at: null, checks: [], confirmed_by: null, confirmed_at: null, quality: null, review_note: null,
+  parent_id: null, partner_ids: [], offer: null, pending: false, status: "todo" as const, proof_type: null, proof_value: null, proof_note: null, proof_words: null,
+  submitted_at: null, checks: [], ai_check: null, confirmed_by: null, confirmed_at: null, quality: null, review_note: null,
 });
 
 /** Counts the call before making it, so a shared link can't be used to run up the AI bill. */
@@ -127,6 +134,7 @@ async function runAI(id: string, token: string | null, kind: "list_tasks" | "ass
     if (kind === "assign_tasks" && p.tasks.length < p.members.length) throw new AppError(409, "Add at least one task per member first.");
     spendAICall(p);
   });
+  await spendToday();
   const drafts = kind === "list_tasks" ? await listTasks(before) : null;
   const assignments = kind === "assign_tasks" ? await assignTasks(before) : null;
   return updateProject(id, (p) => {
@@ -141,7 +149,7 @@ async function runAI(id: string, token: string | null, kind: "list_tasks" | "ass
       });
       p.tasks = made.map(({ part_of, task }) => ({ ...task, parent_id: ids.get(part_of) ?? null }));
     }
-    for (const a of assignments ?? []) Object.assign(findTask(p, a.task_id), { owner_id: a.member_id, reason: a.reason });
+    for (const a of assignments ?? []) Object.assign(findTask(p, a.task_id), { owner_id: a.member_id, partner_ids: [], reason: a.reason });
     planChanged(p);
     log(p, drafts ? "listed" : "divided", whoIs(p, token), new Date().toISOString(), { count: p.tasks.length });
   });
@@ -160,23 +168,51 @@ async function runSplit(id: string, token: string | null, taskId: string) {
     check(p);
     spendAICall(p);
   });
+  await spendToday();
   const old = findTask(before, taskId);
   const parts = await splitTask(before, old);
   return updateProject(id, (p) => {
     const t = check(p);
     const same = (["title", "estimated_hours", "start_date", "due_date", "owner_id"] as const).every((k) => t[k] === old[k]);
     if (!same) throw new AppError(409, "This task changed while AI was working. Try again.");
-    const subtasks = parts.map((x): Task => ({ ...blank(), ...x, id: newId(), parent_id: t.id, skill: t.skill, owner_id: t.owner_id, reason: t.reason }));
-    t.estimated_hours = 0.5;
-    p.tasks.splice(p.tasks.indexOf(t) + 1, 0, ...subtasks);
+    const subtasks = parts.map((x): Task => ({ ...blank(), ...x, id: newId(), parent_id: t.parent_id ?? t.id, skill: t.skill, owner_id: t.owner_id, partner_ids: [...t.partner_ids], reason: t.reason }));
+    // Tasks go two levels deep, so the steps of a subtask take its place next to its siblings.
+    p.tasks.splice(p.tasks.indexOf(t) + (t.parent_id ? 0 : 1), t.parent_id ? 1 : 0, ...subtasks);
+    if (!t.parent_id) t.estimated_hours = 0.5;
     if (!p.locked_at) planChanged(p);
     log(p, "split", whoIs(p, token), new Date().toISOString(), { task_id: t.id, title: t.title, owner_id: t.owner_id, count: subtasks.length });
   });
 }
 
+/** AI reads the work and either finishes the task, sends it back, or leaves it to a teammate. Once per proof. */
+async function runReview(id: string, token: string | null, taskId: string) {
+  const check = (p: Project) => {
+    whoIs(p, token);
+    const t = findTask(p, taskId);
+    const problem = reviewProblem(t);
+    if (problem) throw new AppError(409, problem);
+    return t;
+  };
+  const seen = check(await loadProject(id));
+  const work = seen.proof_type === "text" ? seen.proof_value : await docText(seen.proof_value);
+  if (!work?.trim()) throw new AppError(409, "AI couldn't open the doc. Set it to \"Anyone with the link can view\", or ask a teammate to check.");
+  const { project: before } = await updateProject(id, (p) => {
+    check(p);
+    if (p.review_calls >= LIMITS.reviewCalls) throw new AppError(429, "This project has used all its AI checks. A teammate can still check the work.");
+    p.review_calls += 1;
+  });
+  await spendToday();
+  const review = await reviewWork(before, findTask(before, taskId), work);
+  return updateProject(id, (p) => {
+    const t = check(p);
+    if (t.submitted_at !== seen.submitted_at) throw new AppError(409, "The proof changed while AI was reading. Try again.");
+    applyReview(p, t, review, new Date().toISOString());
+  });
+}
+
 /**
  * Before the lock the leader can change anything, and everyone accepts again.
- * After it, what people agreed to stays put: the leader can only add tasks, and each one waits for its owner to agree.
+ * After it, what people agreed to can't be edited: the leader can add tasks, which wait for their owner to agree, and delete tasks nobody has handed in.
  */
 function saveTask(p: Project, me: Member, body: Body, now: string) {
   const old = body.task_id ? findTask(p, String(body.task_id)) : null;
@@ -193,7 +229,12 @@ function saveTask(p: Project, me: Member, body: Body, now: string) {
   if (parent && (parent.parent_id || parent.id === old?.id)) throw new AppError(400, "A subtask can only belong to a main task.");
   if (parent && old && p.tasks.some((t) => t.parent_id === old.id)) throw new AppError(400, "This task has subtasks, so it can't become one.");
   if (!(Number(body.estimated_hours) > 0)) throw new AppError(400, "Enter the estimated hours.");
+  // After the lock, sharing goes through a request, so the other person can say no.
+  const wanted = !locked && owner && Array.isArray(body.partner_ids) ? body.partner_ids : (old?.partner_ids ?? []);
+  const partner_ids = [...new Set(wanted.filter((x): x is string => p.members.some((m) => m.id === x) && x !== owner?.id))];
+  if (partner_ids.length > maxPartners(p.members.length)) throw new AppError(400, "Someone has to stay off this task so they can check it.");
   const fields = {
+    partner_ids: owner ? partner_ids : [],
     title: text(body.title, "The task name", LIMITS.title), description: text(body.description, "The description", LIMITS.text, false),
     estimated_hours: clampHours(body.estimated_hours), start_date: clampStart(body.start_date, body.due_date, today(new Date(p.created_at))), due_date: body.due_date,
     owner_id: owner?.id ?? null, parent_id: parent?.id ?? null, pending: locked && owner?.id !== me.id,
@@ -215,10 +256,12 @@ function saveTask(p: Project, me: Member, body: Body, now: string) {
 
 function deleteTask(p: Project, me: Member, taskId: string, now: string) {
   const t = findTask(p, taskId);
-  if (p.locked_at && !t.pending) throw new AppError(409, "Everyone agreed to this task, so it can't be deleted.");
-  if (p.locked_at && p.tasks.some((x) => x.parent_id === t.id && !x.pending)) throw new AppError(409, "This task has a subtask someone already agreed to.");
-  p.tasks = p.tasks.filter((x) => x.id !== t.id && x.parent_id !== t.id);
-  if (p.locked_at) return;
+  const gone = p.tasks.filter((x) => x.id === t.id || x.parent_id === t.id);
+  // Work someone handed in is their contribution. The leader can't make it disappear.
+  const kept = p.locked_at && gone.find((x) => x.status !== "todo");
+  if (kept) throw new AppError(409, `"${kept.title}" already has proof, so it can't be deleted.`);
+  p.tasks = p.tasks.filter((x) => !gone.includes(x));
+  if (p.locked_at) return log(p, "deleted", me, now, { task_id: t.id, title: t.title, owner_id: t.owner_id, count: gone.length - 1 });
   planChanged(p);
   log(p, "edited", me, now);
 }
@@ -233,12 +276,16 @@ export async function act(id: string, token: string | null, body: Body): Promise
     const { project } = await runSplit(id, token, String(body.task_id));
     return memberView(project, whoIs(project, token));
   }
+  if (action === "ai_review") {
+    const { project } = await runReview(id, token, String(body.task_id));
+    return memberView(project, whoIs(project, token));
+  }
   let words: number | null = null;
   if (action === "submit_proof") {
     // Only the owner of an open task can make us open a link.
     const p = await loadProject(id);
     const [me, t] = [whoIs(p, token), findTask(p, String(body.task_id))];
-    if (t.owner_id === me.id && t.status === "todo") words = await docWords(body.proof_link);
+    if (isOn(t, me.id) && t.status === "todo") words = await docWords(body.proof_link);
   }
   const { project } = await updateProject(id, (p) => {
     const me = whoIs(p, token);
@@ -260,6 +307,14 @@ export async function act(id: string, token: string | null, body: Body): Promise
         return answerTask(p, me, String(body.task_id), true, now);
       case "decline_task":
         return answerTask(p, me, String(body.task_id), false, now);
+      case "offer_task":
+        return offerTask(p, me, String(body.task_id), { to: body.to, kind: body.kind, due_date: body.due_date }, now);
+      case "accept_offer":
+        return answerOffer(p, me, String(body.task_id), true, now);
+      case "refuse_offer":
+        return answerOffer(p, me, String(body.task_id), false, now);
+      case "cancel_offer":
+        return cancelOffer(p, me, String(body.task_id));
       case "accept":
         return accept(p, me, Number(body.plan_version), now);
       case "submit_proof":

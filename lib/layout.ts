@@ -1,9 +1,12 @@
-import { isOverdue } from "./rules.ts";
+import { isOverdue, isTardy } from "./rules.ts";
 import type { ProfessorTask } from "./types.ts";
 
 export type Kind = "done" | "late" | "submitted" | "todo" | "new";
 /** One word decides how a task looks everywhere: green, red, solid with a dot, dotted, or faint dotted. */
 export const kindOf = (t: ProfessorTask): Kind => (t.pending ? "new" : isOverdue(t) ? "late" : t.status);
+
+/** The classes that colour a task. Late work keeps its shape and turns yellow. */
+export const look = (t: ProfessorTask) => `${kindOf(t)}${isTardy(t) ? " tardy" : ""}`;
 
 export type Row = { task: ProfessorTask; depth: 0 | 1 };
 
@@ -30,7 +33,7 @@ export function groups(members: Person[], tasks: ProfessorTask[]): { person: Per
 
 type Box = { x: number; y: number; w: number; h: number };
 export type MapNode = Box & { key: string; person?: Person; row?: Row; side: -1 | 1 };
-export type MapEdge = { key: string; d: string; kind: Kind | "trunk" };
+export type MapEdge = { key: string; d: string; look: string };
 
 const PITCH = 64;
 const TASK = 56;
@@ -47,14 +50,14 @@ export function mapLayout(members: Person[], tasks: ProfessorTask[], width: numb
     let y = 64;
     for (const { person, rows } of all) {
       nodes.push({ key: `m-${person.id}`, person, x: 20, y, w: width - 20, h: 36, side: 1 });
-      edges.push({ key: `m-${person.id}`, d: elbow(8, 48, 20, y + 18), kind: "trunk" });
+      edges.push({ key: `m-${person.id}`, d: elbow(8, 48, 20, y + 18), look: "trunk" });
       const top = y + 36;
       y += 44;
       let parentBottom = 0;
       for (const row of rows) {
         const x = row.depth ? 68 : 44;
         nodes.push({ key: row.task.id, row, x, y, w: width - x, h: TASK, side: 1 });
-        edges.push({ key: row.task.id, d: elbow(row.depth ? 56 : 32, row.depth ? parentBottom : top, x, y + TASK / 2), kind: kindOf(row.task) });
+        edges.push({ key: row.task.id, d: elbow(row.depth ? 56 : 32, row.depth ? parentBottom : top, x, y + TASK / 2), look: look(row.task) });
         if (!row.depth) parentBottom = y + TASK;
         y += PITCH - 2;
       }
@@ -92,7 +95,7 @@ export function mapLayout(members: Person[], tasks: ProfessorTask[], width: numb
       const p0 = rootW / 2 + gap;
       const t0 = p0 + personW + gap;
       nodes.push({ key: `m-${g.person.id}`, person: g.person, x: at(p0, personW), y: cy - 20, w: personW, h: 40, side });
-      edges.push({ key: `m-${g.person.id}`, d: curve(rootW / 2, midY, p0, cy), kind: "trunk" });
+      edges.push({ key: `m-${g.person.id}`, d: curve(rootW / 2, midY, p0, cy), look: "trunk" });
       let parentY = cy;
       g.rows.forEach((row, n) => {
         const ty = y + n * PITCH + PITCH / 2;
@@ -100,7 +103,7 @@ export function mapLayout(members: Person[], tasks: ProfessorTask[], width: numb
         nodes.push({ key: row.task.id, row, x: at(t0 + inset, taskW - inset), y: ty - TASK / 2, w: taskW - inset, h: TASK, side });
         const stem = edge(t0 + 10);
         edges.push({
-          key: row.task.id, kind: kindOf(row.task),
+          key: row.task.id, look: look(row.task),
           d: row.depth ? `M${stem} ${parentY + TASK / 2}V${ty - 8}Q${stem} ${ty} ${stem + side * 8} ${ty}H${edge(t0 + inset)}` : curve(p0 + personW, cy, t0, ty),
         });
         if (!row.depth) parentY = ty;

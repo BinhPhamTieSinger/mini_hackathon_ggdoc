@@ -1,10 +1,10 @@
 "use client";
 import { type KeyboardEvent, type PointerEvent, useMemo, useRef, useState } from "react";
-import { type Person, type Tower, camera, cityLayout } from "@/lib/layout";
+import { type Person, type Tower, camera, cityLayout, look } from "@/lib/layout";
 import type { ProfessorTask } from "@/lib/types";
 import { Icon } from "./icons";
 import { type PickTask, taskLine, useWidth } from "./TaskMap";
-import { STATE } from "./ui";
+import { stateText } from "./ui";
 
 type Point = [number, number];
 const START = -0.62;
@@ -68,7 +68,7 @@ export function City({ members, tasks, pick, height: tallest = 460 }: { members:
           const wall = (a: Point, b: Point) => shape(see(...a), see(...b), see(...b, z), see(...a, z));
           return (
             <g
-              key={t.task.id} className={`tower ${t.kind}`} role="button" tabIndex={0} aria-label={`${t.task.title}. ${STATE[t.kind]}. ${taskLine(t.task)}`}
+              key={t.task.id} className={`tower ${look(t.task)}`} role="button" tabIndex={0} aria-label={`${t.task.title}. ${stateText(t.task)}. ${taskLine(t.task)}`}
               onClick={() => open(t)} onKeyDown={(e) => key(e, t)} onPointerEnter={() => setOver(t.task.id)} onPointerLeave={() => setOver(null)}
               onFocus={() => setOver(t.task.id)} onBlur={() => setOver(null)}
             >

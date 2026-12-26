@@ -37,4 +37,4 @@ export function timeLeft(deadline: string): string {
   return n === 0 ? "Due today" : n === 1 ? "1 day left" : `${n} days left`;
 }
 export const names = (list: string[]) => (list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
-export const hoursText = (h: number) => `${Math.round(h * 10) / 10} h`;
+export const hoursText = (h: number) => `${Math.round(h * 100) / 100} h`;

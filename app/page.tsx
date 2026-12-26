@@ -22,12 +22,12 @@ export default function Home() {
           </div>
           <figure className="stack">
             <CityCard members={p.members} tasks={p.tasks} />
-            <figcaption className="small muted">A sample project. Each tower is a task, and taller means more hours. Green is confirmed, red is overdue, dotted isn&apos;t done. Drag to turn it.</figcaption>
+            <figcaption className="small muted">A sample project. Each tower is a task, and taller means more hours. Green is confirmed, yellow came in late, red is overdue, dotted isn&apos;t done. Drag to turn it.</figcaption>
           </figure>
         </section>
 
         <section className="stack-lg">
-          <div className="stack" style={{ gap: 6 }}><h2>Every green square was checked by a teammate</h2><p className="muted prose">One row per person, one square per day. Finished work turns green, and overdue work turns red.</p></div>
+          <div className="stack" style={{ gap: 6 }}><h2>Every green square was checked</h2><p className="muted prose">One row per person, one square per day. Confirmed work turns green, late work yellow, and overdue work red.</p></div>
           <Graph members={p.members} tasks={p.tasks} from={dayOf(p.created_at)} to={p.deadline} fill />
         </section>
 

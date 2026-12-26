@@ -24,6 +24,10 @@ export type Task = {
   start_date: string;
   due_date: string;
   owner_id: string | null;
+  /** Others who share this task. Everyone on it gets an equal part of its hours, and none of them can confirm it. */
+  partner_ids: string[];
+  /** Someone was asked to take this over, or to share it. Nothing changes until they say yes. */
+  offer: { to: string; by: string; kind: "move" | "join"; due_date: string | null } | null;
   /** Added after the plan was locked, and its owner hasn't agreed to it yet. */
   pending: boolean;
   reason: string;
@@ -35,6 +39,8 @@ export type Task = {
   /** Words in the linked Google Doc when proof was added. Null when it isn't a doc we can open. */
   proof_words: number | null;
   submitted_at: string | null;
+  /** What AI said about this proof. Cleared when new proof arrives. */
+  ai_check: { at: string; verdict: "pass" | "unsure"; summary: string } | null;
   /** Used for thin proof only, where each checker has to say what they looked at. */
   checks: { by: string; at: string; note: string }[];
   confirmed_by: string | null;
@@ -46,7 +52,8 @@ export type Task = {
 
 export type EventType =
   | "created" | "joined" | "removed" | "listed" | "divided" | "edited" | "accepted" | "locked"
-  | "added" | "agreed" | "declined" | "proof" | "returned" | "confirmed" | "checked" | "split";
+  | "added" | "agreed" | "declined" | "proof" | "returned" | "confirmed" | "checked" | "split" | "deleted"
+  | "offered" | "refused" | "moved" | "shared";
 
 /** One line of the project's history. Names are copied in, so they survive a member being removed. */
 export type HistoryEvent = {
@@ -60,6 +67,11 @@ export type HistoryEvent = {
   owner_id?: string | null;
   count?: number;
   quality?: Quality;
+  /** Proof came in after the due date. */
+  late?: boolean;
+  /** The other person in a handover. */
+  other?: string;
+  kind?: "move" | "join";
 };
 
 export type Project = {
@@ -75,6 +87,7 @@ export type Project = {
   plan_version: number;
   ai_calls: number;
   profile_calls: number;
+  review_calls: number;
   is_sample: boolean;
   members: Member[];
   tasks: Task[];
@@ -100,7 +113,7 @@ export type MemberView = {
   events: HistoryEvent[];
 };
 
-export type ProfessorTask = Omit<Task, "reason" | "skill" | "review_note">;
+export type ProfessorTask = Omit<Task, "reason" | "skill" | "review_note" | "offer">;
 
 /** What the professor receives: no strengths answers, and no reasons, which can hint at them. */
 export type ProfessorView = {

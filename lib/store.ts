@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getStore } from "@netlify/blobs";
-import { AppError, upgrade } from "./rules.ts";
+import { AppError, today, upgrade } from "./rules.ts";
 import type { Project } from "./types.ts";
 
 type Loaded = { project: Project; etag: string };
@@ -85,4 +85,30 @@ export async function updateProject<T>(id: string, change: (p: Project) => T): P
     await new Promise((ok) => setTimeout(ok, 30 + Math.random() * 60 * (attempt + 1)));
   }
   throw new AppError(503, "Lots of people are saving at once. Try again.");
+}
+
+/**
+ * Counts one AI call against today's limit for the whole site. The per-project limits don't stop someone making many projects,
+ * and every call is paid for by whoever runs the site.
+ */
+export async function spendToday(limit = Number(process.env.AI_DAILY_LIMIT) || 400) {
+  const day = today();
+  const full = () => new AppError(429, "The free AI calls for today are used up. Try again tomorrow, or do this step by hand.");
+  const dir = process.env.DATA_DIR ?? (process.env.NODE_ENV === "production" ? "" : ".data");
+  if (dir) {
+    const g = globalThis as { __ai?: { day: string; n: number } };
+    if (g.__ai?.day !== day) g.__ai = { day, n: 0 };
+    if (g.__ai.n >= limit) throw full();
+    g.__ai.n += 1;
+    return;
+  }
+  const usage = getStore({ name: "usage", consistency: "strong" });
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const r = await usage.getWithMetadata(day, { type: "json" });
+    const n = Number((r?.data as { n?: number } | undefined)?.n ?? 0);
+    if (n >= limit) throw full();
+    if ((await usage.setJSON(day, { n: n + 1 }, r?.etag ? { onlyIfMatch: r.etag } : { onlyIfNew: true })).modified) return;
+    await new Promise((ok) => setTimeout(ok, 30 + Math.random() * 60 * (attempt + 1)));
+  }
+  throw new AppError(503, "Lots of people are using AI at once. Try again.");
 }

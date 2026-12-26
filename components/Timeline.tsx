@@ -1,11 +1,11 @@
 "use client";
 import type { CSSProperties } from "react";
 import { addDays, daysBetween, hoursText, shortDate } from "@/lib/client";
-import { type Person, groups, kindOf } from "@/lib/layout";
+import { type Person, groups, look } from "@/lib/layout";
 import { today } from "@/lib/rules";
 import type { ProfessorTask } from "@/lib/types";
 import type { PickTask } from "./TaskMap";
-import { STATE } from "./ui";
+import { stateText } from "./ui";
 
 /** A Gantt chart: when each task starts and ends, with today marked. */
 export function Timeline({ members, tasks, from, to, pick }: { members: Person[]; tasks: ProfessorTask[]; from: string; to: string; pick: PickTask }) {
@@ -31,15 +31,14 @@ export function Timeline({ members, tasks, from, to, pick }: { members: Person[]
           {rows.map(({ task: t, depth }) => {
             const start = daysBetween(first, t.start_date);
             const days = daysBetween(t.start_date, t.due_date) + 1;
-            const kind = kindOf(t);
             return (
               <button type="button" key={t.id} className={`gantt-row${depth ? " sub" : ""}`} onClick={() => pick(t.id)}
-                aria-label={`${t.title}. ${STATE[kind]}. ${shortDate(t.start_date)} to ${shortDate(t.due_date)}, ${hoursText(t.estimated_hours)}`}>
+                aria-label={`${t.title}. ${stateText(t)}. ${shortDate(t.start_date)} to ${shortDate(t.due_date)}, ${hoursText(t.estimated_hours)}`}>
                 <span className="gantt-name">{t.title}</span>
                 <span className="gantt-track">
                   {mondays.map((i) => <i key={i} className="tick" style={{ left: pct(i) }} />)}
                   {nowAt >= 0 && nowAt < count && <i className="today" />}
-                  <i className={`span ${kind}`} style={{ left: pct(start), width: pct(days) }} />
+                  <i className={`span ${look(t)}`} style={{ left: pct(start), width: pct(days) }} />
                 </span>
               </button>
             );

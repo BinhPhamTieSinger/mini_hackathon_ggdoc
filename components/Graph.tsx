@@ -1,7 +1,7 @@
 "use client";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { addDays, dayOf, daysBetween, hoursText, shortDate } from "@/lib/client";
-import { isOverdue, today } from "@/lib/rules";
+import { isOverdue, isTardy, sharesOf, today } from "@/lib/rules";
 import type { ProfessorTask } from "@/lib/types";
 
 type Props = { members: { id: string; name: string }[]; tasks: ProfessorTask[]; from: string; to: string; fill?: boolean };
@@ -50,7 +50,7 @@ export function Graph({ members, tasks, from, to, fill = false }: Props) {
             );
           })}
           {members.map((m) => {
-            const mine = tasks.filter((t) => t.owner_id === m.id);
+            const mine = sharesOf(tasks, m.id);
             return [
               <div key={m.id} className="graph-name"><span title={m.name}>{m.name}</span></div>,
               ...days.map((d, i) => {
@@ -64,14 +64,14 @@ export function Graph({ members, tasks, from, to, fill = false }: Props) {
                 const hours = done.reduce((a, t) => a + t.estimated_hours, 0);
                 const text = [
                   `${m.name}, ${shortDate(d)}`,
-                  ...done.map((t) => `Confirmed: ${t.title} (${hoursText(t.estimated_hours)})`),
-                  ...waiting.map((t) => `Waiting for a check: ${t.title}`),
+                  ...done.map((t) => `Confirmed${isTardy(t) ? ", handed in late" : ""}: ${t.title} (${hoursText(t.estimated_hours)})`),
+                  ...waiting.map((t) => `Waiting for a check${isTardy(t) ? ", handed in late" : ""}: ${t.title}`),
                   ...due.map((t) => `${isOverdue(t, now) ? "Overdue" : "Due"}: ${t.title}`),
                 ].join("\n");
                 return (
                   <button
                     key={m.id + d} type="button" style={style} aria-label={text}
-                    className={`cell l${level(hours)}${late ? " late" : due.length ? " due" : ""}${waiting.length ? " wait" : ""}`}
+                    className={`cell l${level(hours)}${late ? " late" : due.length ? " due" : ""}${waiting.length ? " wait" : ""}${sent.some(isTardy) ? " tardy" : ""}`}
                     onMouseEnter={(e) => show(e.currentTarget, text)} onMouseLeave={() => setTip(null)}
                     onFocus={(e) => show(e.currentTarget, text)} onBlur={() => setTip(null)} onClick={(e) => show(e.currentTarget, text)}
                   />
@@ -83,6 +83,7 @@ export function Graph({ members, tasks, from, to, fill = false }: Props) {
       </div>
       <div className="legend" aria-hidden="true">
         <span>Fewer<i className="cell" /><i className="cell l1" /><i className="cell l2" /><i className="cell l3" /><i className="cell l4" />more confirmed hours</span>
+        <span><i className="cell tardy" />handed in late</span>
         <span><i className="cell late" />overdue</span>
         <span><i className="cell wait" />waiting for a check</span>
         <span><i className="cell due" />due</span>

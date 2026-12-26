@@ -1,8 +1,8 @@
 "use client";
 import { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
 import { hoursText, shortDate } from "@/lib/client";
-import { type Person, kindOf, mapLayout } from "@/lib/layout";
-import { thinness } from "@/lib/rules";
+import { type Person, kindOf, look, mapLayout } from "@/lib/layout";
+import { isTardy, team, thinness } from "@/lib/rules";
 import type { ProfessorTask } from "@/lib/types";
 import { Icon } from "./icons";
 import { Mark, Quality } from "./ui";
@@ -29,7 +29,7 @@ type Props = { name: string; members: Person[]; tasks: ProfessorTask[]; pick: Pi
 
 export function taskLine(t: ProfessorTask): string {
   const kind = kindOf(t);
-  const h = hoursText(t.estimated_hours);
+  const h = `${hoursText(t.estimated_hours)}${team(t).length > 1 ? `, shared by ${team(t).length}` : ""}${isTardy(t) ? ", late" : ""}`;
   if (kind === "new") return `${h}, ${t.owner_id ? "waiting for a yes" : "needs an owner"}`;
   if (kind === "late") return `${h}, overdue since ${shortDate(t.due_date)}`;
   const thin = !!thinness(t);
@@ -43,7 +43,7 @@ export function TaskMap({ name, members, tasks, pick }: Props) {
   return (
     <div className="map" ref={ref} style={{ height }}>
       <svg width={width} height={height} aria-hidden="true">
-        {edges.map((e) => <path key={e.key} className={`edge ${e.kind}`} d={e.d} />)}
+        {edges.map((e) => <path key={e.key} className={`edge ${e.look}`} d={e.d} />)}
       </svg>
       <ul>
         {nodes.map((n) => {
@@ -51,10 +51,9 @@ export function TaskMap({ name, members, tasks, pick }: Props) {
           if (n.person) return <li key={n.key} className={`node person${n.person.id ? "" : " none"}`} style={box}><span>{n.person.name}</span></li>;
           if (!n.row) return <li key={n.key} className="node root" style={box}><span>{name}</span></li>;
           const t = n.row.task;
-          const kind = kindOf(t);
           return (
             <li key={n.key} style={{ ...box, position: "absolute" }}>
-              <button type="button" className={`node task-node ${kind}`} onClick={() => pick(t.id)}>
+              <button type="button" className={`node task-node ${look(t)}`} onClick={() => pick(t.id)}>
                 <Mark task={t} />
                 <span className="node-text"><b>{t.title}</b><small>{taskLine(t)}</small></span>
                 {t.proof_value && <span className="node-proof"><Icon name={t.proof_type === "link" ? "link" : "file"} size={14} />{t.quality && <Quality value={t.quality} />}<span className="sr">{t.proof_type === "link" ? "Link proof" : "Written proof"}</span></span>}

@@ -26,7 +26,12 @@ function say(e: HistoryEvent, nameOf: (id?: string | null) => string): [string, 
     case "added": return [`New task: ${task}`, `${who}, for ${nameOf(e.owner_id)}`];
     case "agreed": return [`Agreed to: ${task}`, who];
     case "declined": return [`Declined: ${task}`, who];
-    case "proof": return [task, `Proof added by ${who}`];
+    case "deleted": return [`Deleted: ${task}${e.count ? ` and ${e.count} subtask${e.count > 1 ? "s" : ""}` : ""}`, who];
+    case "offered": return [`${e.other} was asked to ${e.kind === "join" ? "share" : "take over"}: ${task}`, who];
+    case "refused": return [`Said no to ${e.kind === "join" ? "sharing" : "taking over"}: ${task}`, who];
+    case "moved": return [`${who} took over: ${task}`, `From ${e.other}`];
+    case "shared": return [`${who} joined: ${task}`, `With ${e.other}`];
+    case "proof": return [task, `Proof added ${e.late ? "late " : ""}by ${who}`];
     case "returned": return [task, `Sent back by ${who}`];
     case "checked": return [task, `First check by ${who}`];
     case "split": return [`Split into ${n} subtasks: ${task}`, who];
@@ -55,7 +60,7 @@ export function History({ members, events }: { members: Person[]; events: Histor
     const out = `M10 ${y(i) + ROW / 2}C10 ${y(i) + 14} ${x} ${y(i) + 18} ${x} ${y(i)}`;
     if (j < 0) return [<path key={i} className="wait" d={`${out}V${HEAD}`} />];
     if (shown[j].type === "returned") return [<path key={i} className="back" d={`${out}V${y(j)}`} />];
-    return [<path key={i} className="ok" d={`${out}V${y(j) + ROW / 2}C${x} ${y(j) + 12} 10 ${y(j) + 18} 10 ${y(j)}`} />];
+    return [<path key={i} className={`ok${e.late ? " tardy" : ""}`} d={`${out}V${y(j) + ROW / 2}C${x} ${y(j) + 12} 10 ${y(j) + 18} 10 ${y(j)}`} />];
   });
 
   return (
@@ -67,7 +72,7 @@ export function History({ members, events }: { members: Person[]; events: Histor
           {members.map((m) => <text key={m.id} x={lane(m.id)} y={14} textAnchor="middle">{[...m.name][0].toUpperCase()}</text>)}
           {branches}
           {shown.map((e, i) => (
-            <circle key={i} className={`dot ${e.type}`} cx={onBranch(e) ? lane(e.owner_id) : 10} cy={y(i)} r={onBranch(e) || e.type === "confirmed" || e.type === "locked" ? 6 : 4.5} />
+            <circle key={i} className={`dot ${e.type}${e.late ? " tardy" : ""}`} cx={onBranch(e) ? lane(e.owner_id) : 10} cy={y(i)} r={onBranch(e) || e.type === "confirmed" || e.type === "locked" ? 6 : 4.5} />
           ))}
         </svg>
         <ol style={{ paddingTop: HEAD }}>
@@ -77,7 +82,7 @@ export function History({ members, events }: { members: Person[]; events: Histor
               <li key={i} style={{ height: ROW }}>
                 <span className="history-title">{title}</span>
                 <span className="small muted history-meta">
-                  <span className={e.type === "confirmed" ? "plus" : e.type === "returned" ? "minus" : undefined}>{detail}</span>
+                  <span className={e.type === "confirmed" ? "plus" : e.type === "returned" ? "minus" : e.type === "proof" && e.late ? "amber" : undefined}>{detail}</span>
                   <span>{shortDate(dayOf(e.at))}<span className="wide-only">, {clock(e.at)}</span></span>
                   {e.quality && <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}><Quality value={e.quality} /><span className="wide-only">{QUALITY[e.quality]}</span></span>}
                 </span>

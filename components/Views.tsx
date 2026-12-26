@@ -1,7 +1,8 @@
 "use client";
 import { type ReactNode, useId, useState } from "react";
 import { dayOf, shortDate } from "@/lib/client";
-import { type Person, kindOf } from "@/lib/layout";
+import type { Person } from "@/lib/layout";
+import { namer } from "@/lib/rules";
 import type { HistoryEvent, ProfessorTask } from "@/lib/types";
 import { City } from "./City";
 import { Contribution } from "./Contribution";
@@ -9,7 +10,7 @@ import { Graph } from "./Graph";
 import { History } from "./History";
 import { TaskMap } from "./TaskMap";
 import { Timeline } from "./Timeline";
-import { Mark, Proof, STATE, Sheet, totalHours } from "./ui";
+import { Mark, Proof, SharedBy, Sheet, stateText, totalHours } from "./ui";
 
 const TABS = { map: "Map", timeline: "Timeline", activity: "Activity", history: "History", list: "List" };
 export type Tab = keyof typeof TABS;
@@ -77,7 +78,7 @@ export function CityCard({ members, tasks }: { members: Person[]; tasks: Profess
 
 const Legend = () => (
   <div className="legend" aria-hidden="true" style={{ marginTop: 0 }}>
-    <span><i className="key done" />confirmed</span><span><i className="key late" />overdue</span>
+    <span><i className="key done" />confirmed</span><span><i className="key done tardy" />handed in late</span><span><i className="key late" />overdue</span>
     <span><i className="key submitted" />waiting for a check</span><span><i className="key todo" />not done yet</span><span><i className="key new" />not agreed yet</span>
   </div>
 );
@@ -86,16 +87,16 @@ const Legend = () => (
 export function TaskFacts({ task: t, tasks, members }: { task: ProfessorTask; tasks: ProfessorTask[]; members: Person[] }) {
   const parent = tasks.find((x) => x.id === t.parent_id);
   const subs = tasks.filter((x) => x.parent_id === t.id);
-  const who = (id: string | null) => members.find((m) => m.id === id)?.name ?? "No owner yet";
+  const who = (id: string | null) => (id ? namer(members)(id) : "No owner yet");
   return (
     <div className="stack">
       <div className="stack" style={{ gap: 6 }}>
-        <p className="state on"><Mark task={t} />{STATE[kindOf(t)]}</p>
+        <p className="state on"><Mark task={t} />{stateText(t)}</p>
         <h2>{t.title}</h2>
         {t.description && <p className="muted">{t.description}</p>}
       </div>
       <dl className="facts-list">
-        <div><dt>Owner</dt><dd>{who(t.owner_id)}</dd></div>
+        <div><dt>Owner</dt><dd>{who(t.owner_id)}{t.partner_ids.length > 0 && <><br /><SharedBy task={t} nameOf={who} /></>}</dd></div>
         <div><dt>Time</dt><dd>{totalHours([t])}</dd></div>
         <div><dt>Dates</dt><dd>{shortDate(t.start_date)} to {shortDate(t.due_date)}</dd></div>
         {parent && <div><dt>Part of</dt><dd>{parent.title}</dd></div>}
@@ -106,7 +107,7 @@ export function TaskFacts({ task: t, tasks, members }: { task: ProfessorTask; ta
 }
 
 function TaskCard(props: { task: ProfessorTask; tasks: ProfessorTask[]; members: Person[] }) {
-  const nameOf = (id: string | null) => props.members.find((m) => m.id === id)?.name ?? "someone";
+  const nameOf = namer(props.members);
   return (
     <div className="stack-lg">
       <TaskFacts {...props} />
