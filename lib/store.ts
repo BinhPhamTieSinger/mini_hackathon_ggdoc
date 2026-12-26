@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getStore } from "@netlify/blobs";
-import { AppError } from "./rules.ts";
+import { AppError, upgrade } from "./rules.ts";
 import type { Project } from "./types.ts";
 
 type Loaded = { project: Project; etag: string };
@@ -67,7 +67,7 @@ const ID = /^[A-Za-z0-9_-]{8,24}$/;
 export async function loadProject(id: string): Promise<Project> {
   const r = ID.test(id) ? await store().load(id) : null;
   if (!r) throw new AppError(404, "This project doesn't exist. Check the link.");
-  return r.project;
+  return upgrade(r.project);
 }
 
 export async function createProject(p: Project) {
@@ -80,7 +80,7 @@ export async function updateProject<T>(id: string, change: (p: Project) => T): P
   for (let attempt = 0; attempt < 12; attempt++) {
     const r = await store().load(id);
     if (!r) throw new AppError(404, "This project doesn't exist. Check the link.");
-    const result = change(r.project);
+    const result = change(upgrade(r.project));
     if (await store().save(r.project, r.etag)) return { project: r.project, result };
     await new Promise((ok) => setTimeout(ok, 30 + Math.random() * 60 * (attempt + 1)));
   }

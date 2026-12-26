@@ -1,5 +1,5 @@
-import { today } from "./rules.ts";
-import type { Project, Task } from "./types.ts";
+import { pastEvents, today } from "./rules.ts";
+import type { HistoryEvent, Project, Quality, Task } from "./types.ts";
 
 export const SAMPLE_NAME = "Bubble tea habits on campus";
 export const SAMPLE_BRIEF = `Marketing Research, group project (4 students)
@@ -44,24 +44,70 @@ const ROWS: Row[] = [
   ["Present the recommendations", "lan", 2, 25, null, null, "", "presenting", "Wants to practice presenting."],
 ];
 
+/** What the short rows above leave out. `start` is the first day of work, `under` makes it a subtask. */
+const MORE: Record<string, { start?: number; under?: string; link?: string; quality?: Quality }> = {
+  "Plan the survey topics": { start: 1, quality: 2 },
+  "Find 5 credible sources": { start: 1, quality: 3, link: "https://example.com/sources" },
+  "Write 12 survey questions": { start: 2, quality: 3, link: "https://example.com/questionnaire" },
+  "Build the online survey form": { start: 4, quality: 3, link: "https://example.com/survey" },
+  "Design the survey poster": { start: 3, quality: 3, link: "https://example.com/poster" },
+  "Put up posters in the library and canteen": { start: 6, under: "Design the survey poster", quality: 2 },
+  "Collect the first 30 responses": { start: 6, quality: 1 },
+  "Write the introduction": { start: 5, quality: 3, link: "https://example.com/report" },
+  "Collect the last 30 responses": { start: 9, under: "Collect the first 30 responses", quality: 2 },
+  "Write the method section": { start: 9, quality: 2 },
+  "Clean the responses": { start: 11, quality: 3, link: "https://example.com/clean-data" },
+  "Design the slide template": { start: 12, under: "Fill in the slides", link: "https://example.com/slides" },
+  "Make 3 charts from the results": { start: 13, link: "https://example.com/charts" },
+  "Pick one shop to recommend": { start: 12, under: "Write the results and recommendations" },
+  "Fill in the slides": { start: 15 },
+  "Write the results and recommendations": { start: 15 },
+  "Check all citations": { start: 19 },
+  "Present the method and results": { start: 22 },
+  "Present the recommendations": { start: 22 },
+};
+const idOf = (title: string) => `t${ROWS.findIndex((r) => r[0] === title) + 1}`;
+
 const START = 16; // the sample project started this many days ago
 const LENGTH = 26;
 
 export function sampleProject(ids: { id: string; join: string; view: string; token_hash: string }, now = new Date()): Project {
   const day = (n: number) => new Date(now.getTime() + (n - START) * 86400000);
   const at = (n: number, hour: number) => `${today(day(n))}T${String(hour).padStart(2, "0")}:15:00+07:00`;
-  const tasks: Task[] = ROWS.map(([title, owner_id, estimated_hours, due, sent, by, proof, skill, reason], i) => ({
-    id: `t${i + 1}`, title, description: "", skill, estimated_hours, due_date: today(day(due)), owner_id, reason,
-    status: sent === null ? "todo" : by ? "done" : "submitted",
-    proof_type: sent === null ? null : "text",
-    proof_value: sent === null ? null : proof,
-    submitted_at: sent === null ? null : at(sent, 6 + (i % 3)),
-    confirmed_by: by,
-    confirmed_at: by && sent !== null ? at(sent, 9 + (i % 3)) : null,
-  }));
-  return {
+  const tasks: Task[] = ROWS.map(([title, owner_id, estimated_hours, due, sent, by, proof, skill, reason], i) => {
+    const { start = due, under, link, quality = null } = MORE[title] ?? {};
+    const has = sent !== null;
+    return {
+      id: `t${i + 1}`, parent_id: under ? idOf(under) : null, title, description: "", skill, estimated_hours,
+      start_date: today(day(start)), due_date: today(day(due)), owner_id, pending: false, reason,
+      status: !has ? "todo" : by ? "done" : "submitted",
+      proof_type: !has ? null : link ? "link" : "text",
+      proof_value: !has ? null : (link ?? proof),
+      proof_note: has && link ? proof : null,
+      submitted_at: has ? at(sent, 6 + (i % 3)) : null,
+      confirmed_by: by,
+      confirmed_at: by && has ? at(sent, 9 + (i % 3)) : null,
+      quality, review_note: null,
+    };
+  });
+  // Found out halfway through: a task added after everyone agreed, still waiting for its owner.
+  tasks.push({
+    id: "t20", parent_id: idOf("Present the recommendations"), title: "Print handouts for the class", description: "One page with the 3 charts, 40 copies.", skill: "organizing",
+    estimated_hours: 0.5, start_date: today(day(23)), due_date: today(day(24)), owner_id: "trang", pending: true, reason: "Assigned by the leader.",
+    status: "todo", proof_type: null, proof_value: null, proof_note: null, submitted_at: null, confirmed_by: null, confirmed_at: null, quality: null, review_note: null,
+  });
+  const project: Omit<Project, "events"> = {
     id: ids.id, name: SAMPLE_NAME, brief_text: SAMPLE_BRIEF, deadline: today(day(LENGTH)), created_at: at(0, 9), locked_at: at(1, 10),
-    join_secret: ids.join, view_secret: ids.view, plan_version: 1, ai_calls: 0, is_sample: true, tasks,
+    join_secret: ids.join, view_secret: ids.view, plan_version: 1, ai_calls: 0, profile_calls: 0, is_sample: true, tasks,
     members: PEOPLE.map((m, i) => ({ id: m.id, name: m.name, is_leader: i === 0, token_hash: i === 0 ? ids.token_hash : "", profile_text: m.profile, accepted_at: at(1, 10) })),
   };
+  const extra: HistoryEvent[] = [
+    ...PEOPLE.slice(1).map((m, i): HistoryEvent => ({ at: at(0, 11 + i), type: "joined", by: m.id, by_name: m.name })),
+    { at: at(0, 15), type: "listed", by: "minh", by_name: "Minh", count: ROWS.length },
+    { at: at(0, 16), type: "divided", by: "minh", by_name: "Minh", count: ROWS.length },
+    { at: at(12, 20), type: "proof", by: "minh", by_name: "Minh", task_id: "t11", title: "Clean the responses", owner_id: "minh" },
+    { at: at(12, 21), type: "returned", by: "huy", by_name: "Huy", task_id: "t11", title: "Clean the responses", owner_id: "minh" },
+    { at: at(15, 20), type: "added", by: "minh", by_name: "Minh", task_id: "t20", title: "Print handouts for the class", owner_id: "trang" },
+  ];
+  return { ...project, events: [...pastEvents(project), ...extra].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) };
 }

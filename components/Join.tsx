@@ -28,7 +28,7 @@ export function Join({ token }: { token: string }) {
         <h1>Join {info.name}</h1>
         <p className="muted">Due {longDate(info.deadline)}. {names(info.members)} {info.members.length > 1 ? "are" : "is"} already here.</p>
       </div>
-      <StrengthsForm action="Join project" onSubmit={async (profile_text, f) => {
+      <StrengthsForm joinToken={token} action="Join project" onSubmit={async (profile_text, f) => {
         const r = await api<{ id: string; token: string }>(`/api/join/${token}`, { body: { name: f.get("member_name"), profile_text } });
         setToken(r.id, r.token);
         router.push(`/p/${r.id}`);

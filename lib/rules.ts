@@ -1,7 +1,7 @@
-import type { MemberView, Member, ProfessorView, Project, Status, Task } from "./types.ts";
+import type { EventType, HistoryEvent, MemberView, Member, ProfessorTask, ProfessorView, Project, Quality, Status, Task } from "./types.ts";
 
 export const FAIR_SHARE = 0.2;
-export const LIMITS = { name: 60, project: 120, brief: 20000, profile: 2000, title: 140, text: 1000, proof: 2000, members: 12, tasks: 60, aiCalls: 30 };
+export const LIMITS = { name: 60, project: 120, brief: 20000, profile: 2000, title: 140, text: 1000, proof: 2000, members: 12, tasks: 60, aiCalls: 30, profileCalls: 36, events: 500, document: 15000 };
 
 /** Shown instead of an AI reason when a person made the choice. */
 export const BY_LEADER = "Assigned by the leader.";
@@ -29,8 +29,38 @@ export function balance(members: { id: string }[], tasks: Pick<Task, "owner_id" 
   return { hours, average, off, fair: off.length === 0 };
 }
 
-/** Past its due date with no proof yet. */
-export const isOverdue = (t: Pick<Task, "status" | "due_date">, now = today()) => t.status === "todo" && t.due_date < now;
+/** Past its due date with no proof yet. A task its owner never agreed to can't be overdue. */
+export const isOverdue = (t: Pick<Task, "status" | "due_date"> & { pending?: boolean }, now = today()) => t.status === "todo" && !t.pending && t.due_date < now;
+
+export function log(p: Project, type: EventType, m: Pick<Member, "id" | "name">, now: string, more: Partial<HistoryEvent> = {}) {
+  const last = p.events.at(-1);
+  // Ten quick edits read better as one line that says ten.
+  if (type === "edited" && last?.type === "edited" && last.by === m.id) {
+    last.at = now;
+    last.count = (last.count ?? 1) + 1;
+    return;
+  }
+  p.events.push({ at: now, type, by: m.id, by_name: m.name, ...more });
+  if (p.events.length > LIMITS.events) p.events.splice(0, p.events.length - LIMITS.events);
+}
+const about = (t: Task) => ({ task_id: t.id, title: t.title, owner_id: t.owner_id });
+
+/** Who has done how much, counting only work a teammate confirmed. Listed in group order, never ranked. */
+export function contribution(members: { id: string; name: string }[], tasks: ProfessorTask[]) {
+  const done = tasks.filter((t) => t.status === "done");
+  const sum = (list: ProfessorTask[]) => list.reduce((a, t) => a + t.estimated_hours, 0);
+  const all = sum(done);
+  return members.map((m) => {
+    const mine = done.filter((t) => t.owner_id === m.id);
+    const rated = mine.filter((t) => t.quality);
+    return {
+      id: m.id, name: m.name, hours: sum(mine), share: all ? sum(mine) / all : 0,
+      done: mine.length, total: tasks.filter((t) => t.owner_id === m.id && !t.pending).length,
+      quality: rated.length ? rated.reduce((a, t) => a + t.quality!, 0) / rated.length : null,
+      checks: done.filter((t) => t.confirmed_by === m.id).length,
+    };
+  });
+}
 
 /** Any change to the plan cancels every acceptance. */
 export function planChanged(p: Project) {
@@ -57,29 +87,74 @@ export function accept(p: Project, m: Member, seenVersion: number, now: string) 
   if (statusOf(p) !== "reviewing") throw new AppError(409, "Every task needs an owner before anyone can accept.");
   if (p.members.length < 2) throw new AppError(409, "A group needs at least two members.");
   if (seenVersion !== p.plan_version) throw new AppError(409, "The plan just changed. Check it again, then accept.");
-  m.accepted_at ??= now;
-  if (p.members.every((x) => x.accepted_at)) p.locked_at = now;
+  if (m.accepted_at) return;
+  m.accepted_at = now;
+  log(p, "accepted", m, now);
+  if (p.members.every((x) => x.accepted_at)) {
+    p.locked_at = now;
+    log(p, "locked", m, now);
+  }
 }
 
-export function submitProof(p: Project, m: Member, taskId: string, type: unknown, value: unknown, now: string) {
+/** So one person who never answers can't hold up the group. Their tasks go back to the list. */
+export function removeMember(p: Project, leader: Member, memberId: string, now: string) {
+  requireLeader(leader);
+  requireUnlocked(p);
+  const gone = p.members.find((m) => m.id === memberId);
+  if (!gone) throw new AppError(404, "That person isn't in the group.");
+  if (gone.id === leader.id) throw new AppError(409, "The leader can't be removed.");
+  p.members = p.members.filter((m) => m.id !== gone.id);
+  for (const t of p.tasks) if (t.owner_id === gone.id) Object.assign(t, { owner_id: null, reason: "" });
+  planChanged(p);
+  log(p, "removed", leader, now, { title: gone.name });
+}
+
+/** After the lock, a new task counts only once its owner agrees to it. */
+export function answerTask(p: Project, m: Member, taskId: string, yes: boolean, now: string) {
+  const t = findTask(p, taskId);
+  if (t.owner_id !== m.id) throw new AppError(403, "Only the person it's meant for can answer.");
+  if (!t.pending) throw new AppError(409, "This task is already agreed.");
+  log(p, yes ? "agreed" : "declined", m, now, about(t));
+  if (yes) t.pending = false;
+  else Object.assign(t, { owner_id: null, reason: "" });
+}
+
+export function submitProof(p: Project, m: Member, taskId: string, link: unknown, note: unknown, now: string) {
   if (!p.locked_at) throw new AppError(409, "Tasks can be finished once everyone accepts the plan.");
   const t = findTask(p, taskId);
   if (t.owner_id !== m.id) throw new AppError(403, "Only the task owner can add proof.");
+  if (t.pending) throw new AppError(409, "Agree to this task before you add proof.");
   if (t.status !== "todo") throw new AppError(409, "This task already has proof.");
-  const v = typeof value === "string" ? value.trim() : "";
-  if (!v) throw new AppError(400, "Add proof before you mark this done.");
-  if (v.length > LIMITS.proof) throw new AppError(400, `Keep proof under ${LIMITS.proof} characters.`);
-  if (type !== "text" && type !== "link") throw new AppError(400, "Proof must be text or a link.");
-  if (type === "link" && !isWebLink(v)) throw new AppError(400, "Enter a full link that starts with https://");
-  Object.assign(t, { status: "submitted", proof_type: type, proof_value: v, submitted_at: now });
+  const clean = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const [url, words] = [clean(link), clean(note)];
+  if (!url && !words) throw new AppError(400, "Add a link or say what you did.");
+  if (Math.max(url.length, words.length) > LIMITS.proof) throw new AppError(400, `Keep proof under ${LIMITS.proof} characters.`);
+  if (url && !isWebLink(url)) throw new AppError(400, "Enter a full link that starts with https://");
+  Object.assign(t, {
+    status: "submitted", proof_type: url ? "link" : "text", proof_value: url || words, proof_note: url && words ? words : null,
+    submitted_at: now, review_note: null,
+  });
+  log(p, "proof", m, now, about(t));
 }
 
-export function reviewProof(p: Project, m: Member, taskId: string, ok: boolean, now: string) {
+/** Strong proof has to be something others can open, plus an explanation. */
+export const canBeStrong = (t: Pick<Task, "proof_type" | "proof_note">) => t.proof_type === "link" && !!t.proof_note;
+
+export function reviewProof(p: Project, m: Member, taskId: string, answer: { quality: unknown } | { fix: unknown }, now: string) {
   const t = findTask(p, taskId);
   if (t.owner_id === m.id) throw new AppError(403, "Someone else has to check your task.");
   if (t.status !== "submitted") throw new AppError(409, "This task isn't waiting to be checked.");
-  if (ok) Object.assign(t, { status: "done", confirmed_by: m.id, confirmed_at: now });
-  else Object.assign(t, { status: "todo", proof_type: null, proof_value: null, submitted_at: null });
+  if ("fix" in answer) {
+    const note = typeof answer.fix === "string" ? answer.fix.trim().slice(0, 300) : "";
+    if (!note) throw new AppError(400, "Say what needs fixing.");
+    Object.assign(t, { status: "todo", proof_type: null, proof_value: null, proof_note: null, submitted_at: null, review_note: note });
+    return log(p, "returned", m, now, about(t));
+  }
+  const quality = Number(answer.quality) as Quality;
+  if (![1, 2, 3].includes(quality)) throw new AppError(400, "Say how well the proof shows the work.");
+  if (quality === 3 && !canBeStrong(t)) throw new AppError(400, "Strong proof needs both a link and an explanation.");
+  Object.assign(t, { status: "done", confirmed_by: m.id, confirmed_at: now, quality });
+  log(p, "confirmed", m, now, { ...about(t), quality });
 }
 
 /** Blocks javascript: and data: links, which would otherwise run when a teammate clicks them. */
@@ -111,6 +186,42 @@ export function clampDue(d: unknown, deadline: string, from = today()): string {
   return d < from ? (from < deadline ? from : deadline) : d;
 }
 
+/** A start that makes sense: never after the due date, and never missing. */
+export function clampStart(d: unknown, due: string, from: string): string {
+  if (isDate(d) && d <= due) return d < from && from <= due ? from : d;
+  const guess = new Date(Date.parse(due) - 2 * 86400000).toISOString().slice(0, 10);
+  return guess < from ? (from <= due ? from : due) : guess;
+}
+
+/** The history a project must have had, worked out from its tasks. Used for the sample and for projects made before history was kept. */
+export function pastEvents(p: Omit<Project, "events">): HistoryEvent[] {
+  const lead = p.members.find((m) => m.is_leader) ?? p.members[0];
+  const name = (id: string | null) => p.members.find((m) => m.id === id)?.name ?? "Someone";
+  const e: HistoryEvent[] = [{ at: p.created_at, type: "created", by: lead.id, by_name: lead.name }];
+  if (p.locked_at) e.push({ at: p.locked_at, type: "locked", by: lead.id, by_name: lead.name });
+  for (const t of p.tasks) {
+    if (t.submitted_at) e.push({ at: t.submitted_at, type: "proof", by: t.owner_id!, by_name: name(t.owner_id), ...about(t) });
+    if (t.confirmed_at) e.push({ at: t.confirmed_at, type: "confirmed", by: t.confirmed_by!, by_name: name(t.confirmed_by), ...about(t), ...(t.quality && { quality: t.quality }) });
+  }
+  return e.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+/** Fills in fields that projects saved by an earlier version don't have. */
+export function upgrade(p: Project): Project {
+  const from = today(new Date(p.created_at));
+  p.profile_calls ??= 0;
+  for (const t of p.tasks) {
+    t.parent_id ??= null;
+    t.pending ??= false;
+    t.proof_note ??= null;
+    t.quality ??= null;
+    t.review_note ??= null;
+    t.start_date ??= clampStart(null, t.due_date, from);
+  }
+  p.events ??= pastEvents(p);
+  return p;
+}
+
 export function memberView(p: Project, me: Member): MemberView {
   return {
     id: p.id, name: p.name, brief_text: p.brief_text, deadline: p.deadline, created_at: p.created_at, locked_at: p.locked_at,
@@ -118,7 +229,7 @@ export function memberView(p: Project, me: Member): MemberView {
     join_token: `${p.id}.${p.join_secret}`, view_token: `${p.id}.${p.view_secret}`,
     me: { id: me.id, name: me.name, is_leader: me.is_leader, profile_text: me.profile_text },
     members: p.members.map((m) => ({ id: m.id, name: m.name, is_leader: m.is_leader, answered: !!m.profile_text, accepted: !!m.accepted_at })),
-    tasks: p.tasks,
+    tasks: p.tasks, events: p.events,
   };
 }
 
@@ -126,6 +237,6 @@ export function professorView(p: Project): ProfessorView {
   return {
     name: p.name, deadline: p.deadline, created_at: p.created_at, locked_at: p.locked_at, status: statusOf(p), is_sample: p.is_sample,
     members: p.members.map((m) => ({ id: m.id, name: m.name })),
-    tasks: p.tasks.map(({ reason: _reason, skill: _skill, ...t }) => t),
+    tasks: p.tasks.map(({ reason: _reason, skill: _skill, review_note: _note, ...t }) => t), events: p.events,
   };
 }

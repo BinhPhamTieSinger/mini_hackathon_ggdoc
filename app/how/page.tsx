@@ -7,17 +7,19 @@ export const metadata: Metadata = { title: "How it works" };
 type Step = { title: string; text: string; who?: string; back?: boolean; green?: boolean };
 const STEPS: Step[] = [
   { title: "Create the project", text: "Add a name, the deadline and the assignment brief.", who: "Leader" },
-  { title: "Join and describe yourself", text: "Scan the QR code, then say what you're good at and what you want to learn.", who: "Everyone" },
+  { title: "Join and describe yourself", text: "Scan the QR code, then say what you're good at. AI can read a CV or GitHub profile for you.", who: "Everyone" },
   { title: "List the tasks", text: "AI turns the brief into small tasks with estimated hours. The leader checks them.", who: "AI, then leader" },
   { title: "Divide the work", text: "AI gives each task an owner and a reason. Plain code, not AI, adds up the hours.", who: "AI, then code" },
   { back: true, title: "Hours more than 20% apart?", text: "AI gets one retry. If it's still uneven, the leader moves a task." },
   { title: "Agree", text: "Everyone sees the same plan and accepts it.", who: "Everyone" },
+  { back: true, title: "Someone never answers?", text: "The leader can remove them. Their tasks go back to the list, so the group isn't stuck." },
   { back: true, title: "Something edited?", text: "Every acceptance resets, so nobody agrees to a plan they haven't seen." },
-  { title: "Lock", text: "Once all have accepted, the plan can't change.", who: "Automatic" },
-  { title: "Add proof", text: "Finish a task, then add a link or a short note.", who: "Task owner" },
-  { back: true, title: "Not finished?", text: "A teammate sends it back, and the owner adds new proof." },
-  { green: true, title: "Confirm", text: "Someone other than the owner checks the proof. The square turns green.", who: "Teammate" },
-  { title: "Show the professor", text: "A read-only link shows who did what, when, and who confirmed it.", who: "Professor" },
+  { title: "Lock", text: "Once all have accepted, agreed tasks can't change.", who: "Automatic" },
+  { back: true, title: "More work turns up?", text: "The leader adds a task or subtask. It counts once its owner agrees." },
+  { title: "Add proof", text: "Finish a task, then add a link and say what you did.", who: "Task owner" },
+  { back: true, title: "Not finished?", text: "A teammate sends it back with a reason, and the owner adds new proof." },
+  { green: true, title: "Confirm", text: "Someone other than the owner checks the proof and rates it basic, clear or strong. The task turns green.", who: "Teammate" },
+  { title: "Show the professor", text: "A read-only link shows each person's contribution, the proof and the full history.", who: "Professor" },
 ];
 
 export default function How() {
@@ -27,7 +29,7 @@ export default function How() {
       <main className="wrap page">
         <div className="stack">
           <h1>From assignment to proof</h1>
-          <p className="muted prose">The main line is the path every project takes. Red branches are the checks that send work back.</p>
+          <p className="muted prose">The main line is the path every project takes. Red branches are what happens when something goes wrong or changes.</p>
         </div>
         <ol className="flow">
           {STEPS.map((s, i) => (

@@ -1,6 +1,8 @@
 export type Status = "collecting" | "reviewing" | "locked";
 export type TaskStatus = "todo" | "submitted" | "done";
 export type ProofType = "text" | "link";
+/** Chosen by the teammate who checks the work, never by AI. 1 basic, 2 clear, 3 strong. */
+export type Quality = 1 | 2 | 3;
 
 export type Member = {
   id: string;
@@ -13,19 +15,47 @@ export type Member = {
 
 export type Task = {
   id: string;
+  /** Set on a subtask. Subtasks can't have subtasks of their own. */
+  parent_id: string | null;
   title: string;
   description: string;
   skill: string;
   estimated_hours: number;
+  start_date: string;
   due_date: string;
   owner_id: string | null;
+  /** Added after the plan was locked, and its owner hasn't agreed to it yet. */
+  pending: boolean;
   reason: string;
   status: TaskStatus;
   proof_type: ProofType | null;
   proof_value: string | null;
+  /** What the owner did, when the proof itself is a link. */
+  proof_note: string | null;
   submitted_at: string | null;
   confirmed_by: string | null;
   confirmed_at: string | null;
+  quality: Quality | null;
+  /** Why a teammate sent it back. Cleared when new proof arrives. */
+  review_note: string | null;
+};
+
+export type EventType =
+  | "created" | "joined" | "removed" | "listed" | "divided" | "edited" | "accepted" | "locked"
+  | "added" | "agreed" | "declined" | "proof" | "returned" | "confirmed";
+
+/** One line of the project's history. Names are copied in, so they survive a member being removed. */
+export type HistoryEvent = {
+  at: string;
+  type: EventType;
+  by: string;
+  by_name: string;
+  task_id?: string;
+  title?: string;
+  /** Whose task it is, so the history tree can draw it on their branch. */
+  owner_id?: string | null;
+  count?: number;
+  quality?: Quality;
 };
 
 export type Project = {
@@ -40,9 +70,11 @@ export type Project = {
   /** Goes up on every plan edit, so nobody can accept a plan they have not seen. */
   plan_version: number;
   ai_calls: number;
+  profile_calls: number;
   is_sample: boolean;
   members: Member[];
   tasks: Task[];
+  events: HistoryEvent[];
 };
 
 /** What a signed-in member receives. Never includes anyone else's strengths answers. */
@@ -61,9 +93,10 @@ export type MemberView = {
   me: { id: string; name: string; is_leader: boolean; profile_text: string };
   members: { id: string; name: string; is_leader: boolean; answered: boolean; accepted: boolean }[];
   tasks: Task[];
+  events: HistoryEvent[];
 };
 
-export type ProfessorTask = Omit<Task, "reason" | "skill">;
+export type ProfessorTask = Omit<Task, "reason" | "skill" | "review_note">;
 
 /** What the professor receives: no strengths answers, and no reasons, which can hint at them. */
 export type ProfessorView = {
@@ -75,4 +108,5 @@ export type ProfessorView = {
   is_sample: boolean;
   members: { id: string; name: string }[];
   tasks: ProfessorTask[];
+  events: HistoryEvent[];
 };

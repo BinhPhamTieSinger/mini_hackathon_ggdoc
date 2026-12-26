@@ -2,18 +2,19 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 import { addDays, api, setToken } from "@/lib/client";
-import { today } from "@/lib/rules";
+import { readPdf } from "@/lib/read";
+import { LIMITS, today } from "@/lib/rules";
 import { SAMPLE_BRIEF, SAMPLE_NAME } from "@/lib/sample";
+import { FilePick } from "./FilePick";
 import { Dots, ErrorNote } from "./ui";
 
-export function CreateForm() {
+/** Creates a project on the server and opens it, signed in. */
+function useOpen() {
   const router = useRouter();
-  const form = useRef<HTMLFormElement>(null);
-  const [busy, setBusy] = useState<"create" | "sample" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const open = async (kind: "create" | "sample", url: string, body: unknown) => {
-    setBusy(kind);
+  const open = async (url: string, body: unknown) => {
+    setBusy(true);
     setError(null);
     try {
       const { id, token } = await api<{ id: string; token: string }>(url, { body });
@@ -21,12 +22,40 @@ export function CreateForm() {
       router.push(`/p/${id}`);
     } catch (e) {
       setError((e as Error).message);
-      setBusy(null);
+      setBusy(false);
+    }
+  };
+  return { open, busy, error, setError };
+}
+
+export function SampleButton() {
+  const { open, busy, error } = useOpen();
+  return (
+    <>
+      <button type="button" className="btn" disabled={busy} aria-busy={busy} onClick={() => open("/api/sample", {})}>{busy ? <><Dots />Opening</> : "Open a sample project"}</button>
+      <ErrorNote message={error} />
+    </>
+  );
+}
+
+export function CreateForm() {
+  const form = useRef<HTMLFormElement>(null);
+  const [reading, setReading] = useState(false);
+  const { open, busy, error, setError } = useOpen();
+  const fromPdf = async (file: File) => {
+    setReading(true);
+    setError(null);
+    try {
+      (form.current!.elements.namedItem("brief_text") as HTMLTextAreaElement).value = await readPdf(file, LIMITS.brief);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setReading(false);
     }
   };
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    void open("create", "/api/projects", Object.fromEntries(new FormData(e.currentTarget)));
+    void open("/api/projects", Object.fromEntries(new FormData(e.currentTarget)));
   };
   const fillBrief = () => {
     const f = form.current!;
@@ -44,14 +73,13 @@ export function CreateForm() {
         <div className="field"><label htmlFor="leader_name">Your name</label><input className="input" id="leader_name" name="leader_name" required maxLength={60} autoComplete="given-name" /></div>
       </div>
       <div className="field">
-        <div className="row between"><label className="label" htmlFor="brief_text">Assignment brief</label></div>
+        <div className="row between"><label className="label" htmlFor="brief_text">Assignment brief</label><FilePick label="Fill from a PDF" busy={reading} disabled={reading} onPick={fromPdf} /></div>
         <textarea className="input" id="brief_text" name="brief_text" required maxLength={20000} placeholder="Paste everything your professor gave you" />
       </div>
       <ErrorNote message={error} />
-      <button className="btn primary" disabled={!!busy} aria-busy={busy === "create"}>{busy === "create" ? <><Dots />Creating</> : "Create project"}</button>
+      <button className="btn primary" disabled={busy} aria-busy={busy}>{busy ? <><Dots />Creating</> : "Create project"}</button>
       <div className="row" style={{ justifyContent: "center", gap: 4 }}>
         <button type="button" className="btn quiet small" style={{ margin: 0 }} onClick={fillBrief}>Use a sample brief</button>
-        <button type="button" className="btn quiet small" style={{ margin: 0 }} disabled={!!busy} onClick={() => open("sample", "/api/sample", {})}>{busy === "sample" ? "Opening" : "Open a sample project"}</button>
       </div>
     </form>
   );

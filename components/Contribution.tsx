@@ -1,0 +1,29 @@
+import { hoursText } from "@/lib/client";
+import type { Person } from "@/lib/layout";
+import { contribution } from "@/lib/rules";
+import type { ProfessorTask } from "@/lib/types";
+import { Quality } from "./ui";
+
+/** Confirmed hours, proof quality and help given, in group order. Deliberately not sorted by who did most. */
+export function Contribution({ members, tasks }: { members: Person[]; tasks: ProfessorTask[] }) {
+  const rows = contribution(members, tasks);
+  const most = Math.max(...rows.map((r) => r.hours), 1);
+  return (
+    <div className="stack">
+      <h3>Contribution</h3>
+      <div className="contrib" role="table" aria-label="Contribution">
+        <div role="row" className="contrib-row contrib-head"><span role="columnheader">Member</span><span role="columnheader">Confirmed hours</span><span role="columnheader">Tasks</span><span role="columnheader">Proof quality</span><span role="columnheader">Checked for others</span></div>
+        {rows.map((r) => (
+          <div role="row" className="contrib-row" key={r.id}>
+            <span role="cell" className="contrib-name">{r.name}</span>
+            <span role="cell" className="contrib-bar"><i style={{ width: `${(r.hours / most) * 100}%` }} /><span>{hoursText(r.hours)} <span className="muted">{Math.round(r.share * 100)}%</span></span></span>
+            <span role="cell" data-label="Tasks">{r.done} of {r.total}</span>
+            <span role="cell" data-label="Proof">{r.quality ? <Quality value={r.quality} /> : <span className="muted">None yet</span>}</span>
+            <span role="cell" data-label="Checked">{r.checks}</span>
+          </div>
+        ))}
+      </div>
+      <p className="small muted prose">Only work a teammate confirmed counts. The percentage is each person&apos;s part of all confirmed hours. Teammates rate how well the proof shows the work, not AI.</p>
+    </div>
+  );
+}

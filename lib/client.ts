@@ -26,6 +26,7 @@ export const shortDate = (d: string) => parse(d).toLocaleDateString("en-GB", { d
 export const longDate = (d: string) => parse(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 export const stamp = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
+export const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
 export const dayOf = (iso: string) => today(new Date(iso));
 export const addDays = (d: string, n: number) => new Date(parse(d).getTime() + n * 86400000).toISOString().slice(0, 10);
 export const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);

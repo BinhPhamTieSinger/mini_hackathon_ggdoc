@@ -1,8 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { assignTasks, listTasks } from "./ai.ts";
+import { type Profile, assignTasks, listTasks, readProfile } from "./ai.ts";
 import {
-  AppError, BY_LEADER, LIMITS, accept, clampHours, findTask, isDate, memberView, planChanged, professorView,
-  requireLeader, requireUnlocked, reviewProof, submitProof, today,
+  AppError, BY_LEADER, LIMITS, accept, answerTask, clampHours, clampStart, findTask, isDate, log, memberView, planChanged, professorView,
+  removeMember, requireLeader, requireUnlocked, reviewProof, submitProof, today,
 } from "./rules.ts";
 import { sampleProject } from "./sample.ts";
 import { createProject, loadProject, updateProject } from "./store.ts";
@@ -46,8 +46,9 @@ export async function create(body: Body) {
   const p: Project = {
     id: newId(), name: text(body.name, "Project name", LIMITS.project), brief_text: text(body.brief_text, "The assignment brief", LIMITS.brief),
     deadline, created_at: new Date().toISOString(), locked_at: null, join_secret: secret(), view_secret: secret(),
-    plan_version: 0, ai_calls: 0, is_sample: false, members: [member], tasks: [],
+    plan_version: 0, ai_calls: 0, profile_calls: 0, is_sample: false, members: [member], tasks: [], events: [],
   };
+  log(p, "created", member, p.created_at);
   await createProject(p);
   return { id: p.id, token };
 }
@@ -77,8 +78,22 @@ export async function join(joinToken: string, body: Body) {
     if (p.members.some((m) => key2(m.name) === key2(member.name))) throw new AppError(409, "That name is taken. Add an initial so your group can tell you apart.");
     p.members.push(member);
     planChanged(p);
+    log(p, "joined", member, new Date().toISOString());
   });
   return { id, token };
+}
+
+/** Turns a CV, report or GitHub profile into a draft the student can fix. The text itself is never saved. */
+export async function draftProfile(joinToken: string, body: Body): Promise<Profile> {
+  const [id, key] = splitToken(joinToken);
+  const document = text(body.document, "The document", LIMITS.document);
+  await updateProject(id, (p) => {
+    if (!same(p.join_secret, key)) throw new AppError(404, "This join link doesn't work. Ask your leader for a new one.");
+    requireUnlocked(p);
+    if (p.profile_calls >= LIMITS.profileCalls) throw new AppError(429, "This project has used all its file reads. Answer the questions below instead.");
+    p.profile_calls += 1;
+  });
+  return readProfile(document);
 }
 
 export async function professor(viewToken: string) {
@@ -93,7 +108,10 @@ export async function view(id: string, token: string | null): Promise<MemberView
   return memberView(p, whoIs(p, token));
 }
 
-const blank = { status: "todo", proof_type: null, proof_value: null, submitted_at: null, confirmed_by: null, confirmed_at: null } as const;
+const blank = {
+  parent_id: null, pending: false, status: "todo", proof_type: null, proof_value: null, proof_note: null,
+  submitted_at: null, confirmed_by: null, confirmed_at: null, quality: null, review_note: null,
+} as const;
 
 async function runAI(id: string, token: string | null, kind: "list_tasks" | "assign_tasks") {
   // Count the call first, so a shared link can't be used to run up the Gemini bill.
@@ -112,28 +130,57 @@ async function runAI(id: string, token: string | null, kind: "list_tasks" | "ass
     if (drafts) p.tasks = drafts.map((d): Task => ({ ...blank, ...d, id: newId(), owner_id: null, reason: "" }));
     for (const a of assignments ?? []) Object.assign(findTask(p, a.task_id), { owner_id: a.member_id, reason: a.reason });
     planChanged(p);
+    log(p, drafts ? "listed" : "divided", whoIs(p, token), new Date().toISOString(), { count: p.tasks.length });
   });
 }
 
-function saveTask(p: Project, body: Body) {
+/**
+ * Before the lock the leader can change anything, and everyone accepts again.
+ * After it, what people agreed to stays put: the leader can only add tasks, and each one waits for its owner to agree.
+ */
+function saveTask(p: Project, me: Member, body: Body, now: string) {
+  const old = body.task_id ? findTask(p, String(body.task_id)) : null;
+  const locked = !!p.locked_at;
+  if (locked && old && !old.pending) throw new AppError(409, "Everyone agreed to this task, so it can't be changed. Add a new task or subtask instead.");
   const owner = body.owner_id ? p.members.find((m) => m.id === body.owner_id) : null;
   if (body.owner_id && !owner) throw new AppError(400, "That person isn't in the group.");
   if (!isDate(body.due_date)) throw new AppError(400, "Choose a due date.");
   if (body.due_date > p.deadline) throw new AppError(400, "The due date is after the project deadline.");
+  if (locked && !owner) throw new AppError(400, "Choose who this task is for.");
+  if (locked && body.due_date < today()) throw new AppError(400, "That due date has already passed.");
+  if (isDate(body.start_date) && body.start_date > body.due_date) throw new AppError(400, "The start date is after the due date.");
+  const parent = body.parent_id ? findTask(p, String(body.parent_id)) : null;
+  if (parent && (parent.parent_id || parent.id === old?.id)) throw new AppError(400, "A subtask can only belong to a main task.");
+  if (parent && old && p.tasks.some((t) => t.parent_id === old.id)) throw new AppError(400, "This task has subtasks, so it can't become one.");
   if (!(Number(body.estimated_hours) > 0)) throw new AppError(400, "Enter the estimated hours.");
   const fields = {
     title: text(body.title, "The task name", LIMITS.title), description: text(body.description, "The description", LIMITS.text, false),
-    estimated_hours: clampHours(body.estimated_hours), due_date: body.due_date, owner_id: owner?.id ?? null,
+    estimated_hours: clampHours(body.estimated_hours), start_date: clampStart(body.start_date, body.due_date, today(new Date(p.created_at))), due_date: body.due_date,
+    owner_id: owner?.id ?? null, parent_id: parent?.id ?? null, pending: locked && owner?.id !== me.id,
   };
-  if (body.task_id) {
-    const t = findTask(p, String(body.task_id));
-    if (t.owner_id !== fields.owner_id) t.reason = owner ? BY_LEADER : "";
-    Object.assign(t, fields);
+  let task = old;
+  if (task) {
+    if (task.owner_id !== fields.owner_id) task.reason = owner ? BY_LEADER : "";
+    Object.assign(task, fields);
   } else {
     if (p.tasks.length >= LIMITS.tasks) throw new AppError(409, `A project can have up to ${LIMITS.tasks} tasks.`);
-    p.tasks.push({ ...blank, ...fields, id: newId(), skill: "", reason: owner ? BY_LEADER : "" });
+    task = { ...blank, ...fields, id: newId(), skill: "", reason: owner ? BY_LEADER : "" };
+    p.tasks.push(task);
   }
+  if (!locked) {
+    planChanged(p);
+    log(p, "edited", me, now);
+  } else if (!old) log(p, "added", me, now, { task_id: task.id, title: task.title, owner_id: task.owner_id });
+}
+
+function deleteTask(p: Project, me: Member, taskId: string, now: string) {
+  const t = findTask(p, taskId);
+  if (p.locked_at && !t.pending) throw new AppError(409, "Everyone agreed to this task, so it can't be deleted.");
+  if (p.locked_at && p.tasks.some((x) => x.parent_id === t.id && !x.pending)) throw new AppError(409, "This task has a subtask someone already agreed to.");
+  p.tasks = p.tasks.filter((x) => x.id !== t.id && x.parent_id !== t.id);
+  if (p.locked_at) return;
   planChanged(p);
+  log(p, "edited", me, now);
 }
 
 export async function act(id: string, token: string | null, body: Body): Promise<MemberView> {
@@ -152,22 +199,24 @@ export async function act(id: string, token: string | null, body: Body): Promise
         return;
       case "save_task":
         requireLeader(me);
-        requireUnlocked(p);
-        return saveTask(p, body);
+        return saveTask(p, me, body, now);
       case "delete_task":
         requireLeader(me);
-        requireUnlocked(p);
-        findTask(p, String(body.task_id));
-        p.tasks = p.tasks.filter((t) => t.id !== body.task_id);
-        return planChanged(p);
+        return deleteTask(p, me, String(body.task_id), now);
+      case "remove_member":
+        return removeMember(p, me, String(body.member_id), now);
+      case "agree_task":
+        return answerTask(p, me, String(body.task_id), true, now);
+      case "decline_task":
+        return answerTask(p, me, String(body.task_id), false, now);
       case "accept":
         return accept(p, me, Number(body.plan_version), now);
       case "submit_proof":
-        return submitProof(p, me, String(body.task_id), body.proof_type, body.proof_value, now);
+        return submitProof(p, me, String(body.task_id), body.proof_link, body.proof_note, now);
       case "confirm":
-        return reviewProof(p, me, String(body.task_id), true, now);
+        return reviewProof(p, me, String(body.task_id), { quality: body.quality }, now);
       case "return":
-        return reviewProof(p, me, String(body.task_id), false, now);
+        return reviewProof(p, me, String(body.task_id), { fix: body.note }, now);
       default:
         throw new AppError(400, "Unknown action.");
     }

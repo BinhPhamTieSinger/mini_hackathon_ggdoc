@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { hoursText, stamp } from "@/lib/client";
+import { type Kind, kindOf } from "@/lib/layout";
 import { isOverdue } from "@/lib/rules";
-import type { ProfessorTask, TaskStatus } from "@/lib/types";
+import type { ProfessorTask } from "@/lib/types";
 import { Icon } from "./icons";
 
 export function Header() {
@@ -25,10 +26,10 @@ export function Header() {
         Splitty
       </Link>
       <nav className="row" style={{ gap: 8 }}>
-      <Link href="/how" className="btn quiet" style={{ margin: 0 }}>How it works</Link>
-      <button type="button" className="btn icon" onClick={flip} aria-label={theme === "dark" ? "Switch to white theme" : "Switch to dark theme"}>
-        {theme && <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />}
-      </button>
+        <Link href="/how" className="btn quiet" style={{ margin: 0 }}>How it works</Link>
+        <button type="button" className="btn icon" onClick={flip} aria-label={theme === "dark" ? "Switch to white theme" : "Switch to dark theme"}>
+          {theme && <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />}
+        </button>
       </nav>
     </header>
   );
@@ -76,26 +77,54 @@ export function CopyLink({ url, label }: { url: string; label: string }) {
   );
 }
 
-export function Hours({ tasks, plan = false }: { tasks: Pick<ProfessorTask, "id" | "estimated_hours" | "status" | "due_date">[]; plan?: boolean }) {
-  const order = ["done", "late", "submitted", "todo"];
-  const kind = (t: (typeof tasks)[number]) => (isOverdue(t) ? "late" : t.status);
-  const sorted = [...tasks].sort((a, b) => order.indexOf(kind(a)) - order.indexOf(kind(b)));
+export function Hours({ tasks, plan = false }: { tasks: ProfessorTask[]; plan?: boolean }) {
+  const order: Kind[] = ["done", "late", "submitted", "todo", "new"];
+  const sorted = [...tasks].sort((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b)));
   return (
     <span className="hours" aria-hidden="true">
       {sorted.flatMap((t) => Array.from({ length: Math.ceil(t.estimated_hours) }, (_, i) => (
-        <i key={t.id + i} className={`${plan ? "" : kind(t)} ${i + 1 > t.estimated_hours ? "half" : ""}`} />
+        <i key={t.id + i} className={`${plan ? "" : kindOf(t)} ${i + 1 > t.estimated_hours ? "half" : ""}`} />
       )))}
     </span>
   );
 }
 
-export const STATUS: Record<TaskStatus, string> = { todo: "Not done yet", submitted: "Waiting for a check", done: "Confirmed" };
+export const STATE: Record<Kind, string> = { todo: "Not done yet", submitted: "Waiting for a check", done: "Confirmed", late: "Overdue", new: "Not agreed yet" };
 
-export const Mark = ({ status, late = false }: { status: TaskStatus; late?: boolean }) => (
-  <span className={`mark ${late ? "late" : status}`} role="img" aria-label={late ? "Overdue" : STATUS[status]}>
-    {status === "done" && <Icon name="check" size={13} />}{late && <Icon name="minus" size={13} />}
+export function Mark({ task }: { task: ProfessorTask }) {
+  const kind = kindOf(task);
+  return (
+    <span className={`mark ${kind}`} role="img" aria-label={STATE[kind]}>
+      {kind === "done" && <Icon name="check" size={13} />}{kind === "late" && <Icon name="minus" size={13} />}
+    </span>
+  );
+}
+
+export const QUALITY = ["", "Basic", "Clear", "Strong"];
+
+/** Three bars, like signal strength. */
+export const Quality = ({ value }: { value: number }) => (
+  <span className="quality" role="img" aria-label={`Proof quality: ${value % 1 ? `${value.toFixed(1)} of 3` : QUALITY[value]}`}>
+    {[1, 2, 3].map((n) => <i key={n} className={value >= n - 0.25 ? "on" : value >= n - 0.75 ? "half" : undefined} />)}
   </span>
 );
+
+/** Slides in from the side on a computer and up from the bottom on a phone. */
+export function Sheet({ label, close, children }: { label: string; close: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current!;
+    if (!d.open) d.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} className="sheet" aria-label={label} onClose={close} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+      <div className="sheet-body">
+        <div className="sheet-top"><button type="button" className="btn icon" aria-label="Close" onClick={() => ref.current?.close()}><Icon name="close" /></button></div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
 
 /** Like the +/- on a commit: confirmed hours against overdue hours. */
 export function Diff({ tasks }: { tasks: ProfessorTask[] }) {
@@ -119,6 +148,8 @@ export function Proof({ task, nameOf }: { task: ProfessorTask; nameOf: (id: stri
       <div className="proof">
         {task.proof_type === "link" ? <a href={task.proof_value} target="_blank" rel="noopener noreferrer nofollow">{task.proof_value}</a> : task.proof_value}
       </div>
+      {task.proof_note && <p className="proof">{task.proof_note}</p>}
+      {task.quality && <p className="row small" style={{ gap: 8 }}><Quality value={task.quality} />{QUALITY[task.quality]} proof</p>}
       <p className="small muted">
         Proof added {stamp(task.submitted_at)}.{" "}
         {task.confirmed_at ? `Confirmed by ${nameOf(task.confirmed_by)}, ${stamp(task.confirmed_at)}.` : "Not confirmed yet."}

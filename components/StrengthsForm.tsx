@@ -1,5 +1,9 @@
 "use client";
 import { type FormEvent, type ReactNode, useState } from "react";
+import { api } from "@/lib/client";
+import { readGithub, readPdf } from "@/lib/read";
+import { LIMITS } from "@/lib/rules";
+import { FilePick } from "./FilePick";
 import { Dots, ErrorNote } from "./ui";
 
 const SKILLS = ["Research", "Writing", "Data analysis", "Design and slides", "Presenting", "Coding", "Organizing"];
@@ -15,18 +19,67 @@ function Choices({ legend, name }: { legend: string; name: string }) {
   );
 }
 
+type Profile = { skills: string[]; summary: string };
+
+/** Reads a CV or GitHub profile, then shows what AI found so the student can fix it. Nothing is saved until they submit. */
+function Import({ joinToken }: { joinToken: string }) {
+  const [found, setFound] = useState<Profile | null>(null);
+  const [busy, setBusy] = useState<"pdf" | "github" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const read = async (kind: "pdf" | "github", get: () => Promise<string>) => {
+    setBusy(kind);
+    setError(null);
+    try {
+      setFound(await api<Profile>(`/api/join/${joinToken}/profile`, { body: { document: await get() } }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="import">
+      <div className="stack" style={{ gap: 4 }}>
+        <h3>Start from your CV or GitHub</h3>
+        <p className="small muted">AI picks out your skills, and you check them. The file stays on your device. Its text goes to the AI without email addresses or phone numbers, and we don&apos;t save it.</p>
+      </div>
+      <div className="import-ways">
+        <FilePick busy={busy === "pdf"} disabled={!!busy} label="Upload a PDF" onPick={(f) => read("pdf", () => readPdf(f, LIMITS.document))} />
+        <div className="join-input">
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} aria-label="GitHub username" placeholder="GitHub username" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (name.trim() && !busy) void read("github", () => readGithub(name)); } }} />
+          <button type="button" className="btn" disabled={!!busy || !name.trim()} aria-busy={busy === "github"} onClick={() => read("github", () => readGithub(name))}>{busy === "github" ? <><Dots />Reading</> : "Read"}</button>
+        </div>
+      </div>
+      <ErrorNote message={error} />
+      {found && (
+        <div className="stack-lg" key={found.summary + found.skills.join()} aria-live="polite">
+          {found.skills.length > 0 && (
+            <fieldset>
+              <legend className="label">Skills we found. Turn off any that aren&apos;t right.</legend>
+              <div className="chips">{found.skills.map((s) => <label className="chip" key={s}><input type="checkbox" name="found" value={s} defaultChecked /><span>{s}</span></label>)}</div>
+            </fieldset>
+          )}
+          <div className="field"><label htmlFor="about">About you</label><textarea className="input" id="about" name="about" maxLength={600} defaultValue={found.summary} style={{ minHeight: 96 }} /></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Every question ends up in one profile_text, which is all the AI step reads. */
 function compose(f: FormData): string {
   const many = (k: string) => f.getAll(k).join(", ");
   const one = (k: string) => String(f.get(k) ?? "").trim();
   const lines: [string, string][] = [
-    ["Good at", many("good")], ["Wants to learn or practice", many("learn")], ["Prefers to avoid", many("avoid")],
+    ["Skills", many("found")], ["Background", one("about")], ["Good at", many("good")], ["Wants to learn or practice", many("learn")], ["Prefers to avoid", many("avoid")],
     ["Hours per week", one("hours")], ["Free time", one("when")], ["Also", one("more")],
   ];
   return lines.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n");
 }
 
-export function StrengthsForm({ children, action, onSubmit }: { children?: ReactNode; action: string; onSubmit: (profile: string, form: FormData) => Promise<void> }) {
+export function StrengthsForm({ children, joinToken, action, onSubmit }: { children?: ReactNode; joinToken: string; action: string; onSubmit: (profile: string, form: FormData) => Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -46,6 +99,7 @@ export function StrengthsForm({ children, action, onSubmit }: { children?: React
   return (
     <form className="stack-lg" style={{ gap: 32, maxWidth: 640 }} onSubmit={submit}>
       {children}
+      <Import joinToken={joinToken} />
       <Choices legend="What are you good at?" name="good" />
       <Choices legend="What would you like to learn or practice?" name="learn" />
       <Choices legend="What would you rather avoid?" name="avoid" />
@@ -53,7 +107,7 @@ export function StrengthsForm({ children, action, onSubmit }: { children?: React
         <div className="field"><label htmlFor="hours">Free hours each week</label><input className="input" id="hours" name="hours" type="number" inputMode="decimal" min="0" max="80" step="0.5" /></div>
         <div className="field"><label htmlFor="when">When are you free?</label><input className="input" id="when" name="when" maxLength={120} placeholder="Weekends, Tuesday evening" /></div>
       </div>
-      <div className="field"><label htmlFor="more">Anything else we should know? <span className="muted">Optional</span></label><textarea className="input" id="more" name="more" maxLength={1200} style={{ minHeight: 88 }} /></div>
+      <div className="field"><label htmlFor="more">Anything else we should know? <span className="muted">Optional</span></label><textarea className="input" id="more" name="more" maxLength={600} style={{ minHeight: 88 }} /></div>
       <p className="small muted prose">
         Your answers decide which tasks you get, not how much work. They&apos;re sent to an AI service (Google Gemini, through Runware) to suggest a plan. Your professor never sees them.
         Teammates see only the short reason next to each task.

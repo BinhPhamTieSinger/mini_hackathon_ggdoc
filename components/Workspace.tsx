@@ -1,14 +1,15 @@
 "use client";
 import QRCode from "qrcode";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { api, dayOf, getToken, hoursText, longDate, names, shortDate, timeLeft } from "@/lib/client";
-import { BY_LEADER, balance, isOverdue } from "@/lib/rules";
+import { ordered } from "@/lib/layout";
+import { BY_LEADER, balance, canBeStrong, isOverdue, today } from "@/lib/rules";
 import type { MemberView, Task } from "@/lib/types";
-import { Graph } from "./Graph";
 import { Icon } from "./icons";
 import { StrengthsForm } from "./StrengthsForm";
-import { CopyLink, Diff, Dots, ErrorNote, Hours, Loading, Mark, Problem, Proof, STATUS, totalHours } from "./ui";
+import { CopyLink, Diff, Dots, ErrorNote, Hours, Loading, Mark, Problem, Proof, QUALITY, STATE, Sheet, totalHours } from "./ui";
 import { usePolling } from "./usePolling";
+import { TaskFacts, Views } from "./Views";
 
 type Act = (body: Record<string, unknown>) => Promise<void>;
 type Ctx = { p: MemberView; act: Act; nameOf: (id: string | null) => string };
@@ -53,7 +54,7 @@ function Planning({ p, act, nameOf }: Ctx) {
       {!p.me.profile_text && (
         <section className="stack-lg">
           <div className="stack" style={{ gap: 6 }}><h2>Your strengths</h2><p className="muted">The plan uses these to pick tasks that suit you.</p></div>
-          <StrengthsForm action="Save my answers" onSubmit={(profile_text) => act({ action: "save_profile", profile_text })} />
+          <StrengthsForm joinToken={p.join_token} action="Save my answers" onSubmit={(profile_text) => act({ action: "save_profile", profile_text })} />
         </section>
       )}
       {p.me.is_leader || p.tasks.length > 0 ? <Plan p={p} act={act} nameOf={nameOf} /> : (
@@ -65,6 +66,7 @@ function Planning({ p, act, nameOf }: Ctx) {
 }
 
 function Group({ p, act }: Ctx) {
+  const [removing, setRemoving] = useState<string | null>(null);
   const [url, setUrl] = useState("");
   useEffect(() => setUrl(`${location.origin}/j/${p.join_token}`), [p.join_token]);
   const reviewing = p.status === "reviewing";
@@ -76,10 +78,13 @@ function Group({ p, act }: Ctx) {
           <ul className="list people">
             {p.members.map((m) => {
               const on = reviewing ? m.accepted : m.answered;
+              if (removing === m.id) return <li key={m.id}><RemoveMember act={act} member={m} close={() => setRemoving(null)} /></li>;
               return (
                 <li key={m.id}>
                   <span>{m.name}{m.id === p.me.id && <span className="muted"> (you)</span>}{m.is_leader && <span className="muted">, leader</span>}</span>
-                  <span className={`state${on ? " on" : ""}`}>{on && <Icon name="check" />}{reviewing ? (on ? "Accepted" : "Not accepted yet") : on ? "Answered" : "No answers yet"}</span>
+                  <span className={`state${on ? " on" : ""}`}>{on && <Icon name="check" />}{reviewing ? (on ? "Accepted" : "Not accepted yet") : on ? "Answered" : "No answers yet"}
+                    {p.me.is_leader && !m.is_leader && <button type="button" className="btn quiet small" style={{ margin: "0 -10px 0 0" }} onClick={() => setRemoving(m.id)} aria-label={`Remove ${m.name}`}>Remove</button>}
+                  </span>
                 </li>
               );
             })}
@@ -92,6 +97,21 @@ function Group({ p, act }: Ctx) {
         </div>
       </div>
     </section>
+  );
+}
+
+/** Keeps one person who never answers from blocking everyone else. */
+function RemoveMember({ act, member, close }: { act: Act; member: { id: string; name: string }; close: () => void }) {
+  const { run, busy, error } = useRun();
+  return (
+    <div className="stack" style={{ gap: 10, paddingBlock: 6 }}>
+      <p>Remove {member.name}? Their tasks go back to the list, and everyone accepts the new plan.</p>
+      <ErrorNote message={error} />
+      <div className="row">
+        <button type="button" className="btn primary" disabled={busy} onClick={() => run(async () => { await act({ action: "remove_member", member_id: member.id }); close(); })}>Remove {member.name}</button>
+        <button type="button" className="btn" onClick={close}>Keep</button>
+      </div>
+    </div>
   );
 }
 
@@ -134,9 +154,9 @@ function Plan(ctx: Ctx) {
   const owned = p.tasks.some((t) => t.owner_id);
   const missing = p.members.filter((m) => !m.answered).map((m) => m.name);
   const b = balance(p.members, p.tasks);
-  const byDate = [...p.tasks].sort((x, y) => x.due_date.localeCompare(y.due_date));
+  const rowsOf = (list: Task[]) => ordered(list).map((r) => ({ task: r.task as Task, sub: r.depth === 1 }));
   const byAI = p.tasks.some((t) => t.reason && t.reason !== BY_LEADER);
-  const loose = byDate.filter((t) => !t.owner_id);
+  const loose = p.tasks.filter((t) => !t.owner_id);
 
   return (
     <section className="stack-lg">
@@ -158,25 +178,28 @@ function Plan(ctx: Ctx) {
         <div className="row">
           {!has && <AIButton primary run={ai} on={step === "list_tasks"} busyText="Reading the brief" onClick={() => go("list_tasks")}>List tasks with AI</AIButton>}
           {has && <AIButton primary={!owned} run={ai} on={step === "assign_tasks"} busyText="Dividing the work" onClick={() => go("assign_tasks")}>{owned ? "Divide again with AI" : "Divide the work with AI"}</AIButton>}
-          <button type="button" className="btn" onClick={() => setAdding(true)} disabled={adding}><Icon name="plus" />Add a task</button>
+          <button type="button" className="btn" onClick={() => setAdding(true)}><Icon name="plus" />Add a task</button>
         </div>
       )}
-      {adding && <TaskForm {...ctx} close={() => setAdding(false)} />}
+      {adding && <Sheet label="New task" close={() => setAdding(false)}><TaskForm {...ctx} close={() => setAdding(false)} /></Sheet>}
 
-      {owned && !loose.length && <Graph members={p.members} tasks={p.tasks} from={dayOf(p.created_at)} to={p.deadline} />}
-      {loose.length > 0 && <div className="owner">{owned && <div className="owner-head"><h3>No owner yet</h3></div>}<ul className="list">{loose.map((t) => <PlanTask key={t.id} {...ctx} task={t} />)}</ul></div>}
-      {owned && (
-        <div>
-          {p.members.map((m) => {
-            const mine = byDate.filter((t) => t.owner_id === m.id);
-            return (
-              <div className="owner" key={m.id}>
-                <div className="owner-head"><h3>{m.name}{m.id === p.me.id && <span className="muted"> (you)</span>}</h3><Hours tasks={mine} plan /><span className="small muted">{totalHours(mine)}</span></div>
-                {mine.length ? <ul className="list">{mine.map((t) => <PlanTask key={t.id} {...ctx} task={t} />)}</ul> : <p className="muted">No tasks yet.</p>}
-              </div>
-            );
-          })}
-        </div>
+      {has && (
+        <Views
+          name={p.name} members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline}
+          tabs={["map", "timeline", "list", "history"]} detail={(id) => <TaskPanel {...ctx} id={id} />}
+          list={<div>
+            {loose.length > 0 && <div className="owner">{owned && <div className="owner-head"><h3>No owner yet</h3></div>}<ul className="list">{rowsOf(loose).map((r) => <PlanTask key={r.task.id} {...ctx} {...r} />)}</ul></div>}
+            {owned && p.members.map((m) => {
+              const mine = p.tasks.filter((t) => t.owner_id === m.id);
+              return (
+                <div className="owner" key={m.id}>
+                  <div className="owner-head"><h3>{m.name}{m.id === p.me.id && <span className="muted"> (you)</span>}</h3><Hours tasks={mine} plan /><span className="small muted">{totalHours(mine)}</span></div>
+                  {mine.length ? <ul className="list">{rowsOf(mine).map((r) => <PlanTask key={r.task.id} {...ctx} {...r} />)}</ul> : <p className="muted">No tasks yet.</p>}
+                </div>
+              );
+            })}
+          </div>}
+        />
       )}
     </section>
   );
@@ -187,16 +210,18 @@ function AIButton({ run, on, primary, busyText, onClick, children }: { run: Run;
   return <button type="button" className={`btn${primary ? " primary" : ""}`} disabled={run.busy} aria-busy={busy} onClick={onClick}>{busy ? <><Dots />{busyText}</> : children}</button>;
 }
 
-function PlanTask({ task: t, ...ctx }: Ctx & { task: Task }) {
+const Reason = ({ task: t }: { task: Task }) => (t.reason ? <span className={t.reason === BY_LEADER ? "small muted" : "small"}>{t.reason}</span> : null);
+
+function PlanTask({ task: t, sub, ...ctx }: Ctx & { task: Task; sub: boolean }) {
   const [open, setOpen] = useState(false);
   if (open) return <li><TaskForm {...ctx} task={t} close={() => setOpen(false)} /></li>;
   return (
-    <li className="task">
-      <Mark status="todo" />
+    <li className={`task${sub ? " sub" : ""}`}>
+      <Mark task={t} />
       <div className="task-main">
         <span className="task-title">{t.title}</span>
         {t.description && <span className="small muted">{t.description}</span>}
-        {t.reason && <span className={t.reason === BY_LEADER ? "small muted" : "small"}>{t.reason}</span>}
+        <Reason task={t} />
       </div>
       <div className="task-end">
         <div className="task-side"><span>Due {shortDate(t.due_date)}</span><span>{totalHours([t])}</span></div>
@@ -206,31 +231,67 @@ function PlanTask({ task: t, ...ctx }: Ctx & { task: Task }) {
   );
 }
 
-function TaskForm({ p, act, task, close }: Ctx & { task?: Task; close: () => void }) {
+/** Used before the lock to change anything, and after it to add work that turned up later. */
+function TaskForm({ p, act, task, parent, close }: Ctx & { task?: Task; parent?: Task; close: () => void }) {
   const { run, busy, error } = useRun();
-  const f = (name: string) => `${name}-${task?.id ?? "new"}`;
+  const id = useId();
+  const locked = !!p.locked_at;
+  const { hours } = balance(p.members, p.tasks);
+  const subs = p.tasks.filter((t) => t.parent_id === task?.id).length;
+  const mains = p.tasks.filter((t) => !t.parent_id && t.id !== task?.id);
   const save = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.currentTarget));
     void run(async () => { await act({ action: "save_task", task_id: task?.id, ...body }); close(); });
   };
   return (
-    <form className="edit" onSubmit={save} aria-label={task ? `Edit ${task.title}` : "New task"}>
-      <div className="field"><label htmlFor={f("title")}>Task</label><input className="input" id={f("title")} name="title" required maxLength={140} defaultValue={task?.title} autoFocus /></div>
-      <div className="field"><label htmlFor={f("desc")}>Description <span className="muted">Optional</span></label><input className="input" id={f("desc")} name="description" maxLength={1000} defaultValue={task?.description} /></div>
+    <form className="edit" onSubmit={save} aria-label={task ? `Edit ${task.title}` : parent ? "New subtask" : "New task"}>
+      <h3>{task ? "Edit task" : parent ? `New subtask of ${parent.title}` : "New task"}</h3>
+      <div className="field"><label htmlFor={`${id}t`}>Name</label><input className="input" id={`${id}t`} name="title" required maxLength={140} defaultValue={task?.title} autoFocus /></div>
+      <div className="field"><label htmlFor={`${id}d`}>Description <span className="muted">Optional</span></label><textarea className="input" id={`${id}d`} name="description" maxLength={1000} defaultValue={task?.description} style={{ minHeight: 76 }} /></div>
+      {parent ? <input type="hidden" name="parent_id" value={parent.id} /> : !subs && mains.length > 0 && (
+        <div className="field"><label htmlFor={`${id}p`}>Part of</label>
+          <select className="input" id={`${id}p`} name="parent_id" defaultValue={task?.parent_id ?? ""}><option value="">Nothing, it&apos;s a main task</option>{mains.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select></div>
+      )}
       <div className="pair">
-        <div className="field"><label htmlFor={f("owner")}>Owner</label>
-          <select className="input" id={f("owner")} name="owner_id" defaultValue={task?.owner_id ?? ""}><option value="">No owner yet</option>{p.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
-        <div className="field"><label htmlFor={f("hours")}>Estimated hours</label><input className="input" id={f("hours")} name="estimated_hours" type="number" inputMode="decimal" min="0.5" max="40" step="0.5" required defaultValue={task?.estimated_hours ?? 2} /></div>
-        <div className="field"><label htmlFor={f("due")}>Due</label><input className="input" id={f("due")} name="due_date" type="date" required max={p.deadline} defaultValue={task?.due_date ?? p.deadline} /></div>
+        <div className="field"><label htmlFor={`${id}o`}>Owner</label>
+          <select className="input" id={`${id}o`} name="owner_id" required={locked} defaultValue={task?.owner_id ?? parent?.owner_id ?? ""}><option value="">{locked ? "Choose someone" : "No owner yet"}</option>{p.members.map((m) => <option key={m.id} value={m.id}>{m.name}, has {hoursText(hours.get(m.id)!)}</option>)}</select></div>
+        <div className="field"><label htmlFor={`${id}h`}>Estimated hours</label><input className="input" id={`${id}h`} name="estimated_hours" type="number" inputMode="decimal" min="0.5" max="40" step="0.5" required defaultValue={task?.estimated_hours ?? (parent ? 1 : 2)} /></div>
       </div>
+      <div className="pair">
+        <div className="field"><label htmlFor={`${id}s`}>Start</label><input className="input" id={`${id}s`} name="start_date" type="date" required max={p.deadline} defaultValue={task?.start_date ?? (today() < p.deadline ? today() : p.deadline)} /></div>
+        <div className="field"><label htmlFor={`${id}e`}>Due</label><input className="input" id={`${id}e`} name="due_date" type="date" required min={locked ? today() : undefined} max={p.deadline} defaultValue={task?.due_date ?? parent?.due_date ?? p.deadline} /></div>
+      </div>
+      {locked && <p className="small muted">It counts once the owner agrees to it. Tasks everyone already agreed to stay the same.</p>}
       <ErrorNote message={error} />
       <div className="row">
-        <button className="btn primary" disabled={busy}>Save task</button>
+        <button className="btn primary" disabled={busy}>{task ? "Save task" : parent ? "Add subtask" : "Add task"}</button>
         <button type="button" className="btn" onClick={close}>Cancel</button>
-        {task && <button type="button" className="btn quiet" style={{ margin: "0 0 0 auto" }} disabled={busy} onClick={() => run(() => act({ action: "delete_task", task_id: task.id }))}>Delete task</button>}
+        {task && <button type="button" className="btn quiet" style={{ margin: "0 0 0 auto" }} disabled={busy} onClick={() => run(async () => { await act({ action: "delete_task", task_id: task.id }); close(); })}>{subs ? `Delete with ${subs} subtask${subs > 1 ? "s" : ""}` : "Delete task"}</button>}
       </div>
     </form>
+  );
+}
+
+/** What opens when someone picks a task on the map or timeline. */
+function TaskPanel({ id, ...ctx }: Ctx & { id: string }) {
+  const { p } = ctx;
+  const [form, setForm] = useState<"edit" | "sub" | null>(null);
+  const t = p.tasks.find((x) => x.id === id)!;
+  if (form) return <TaskForm {...ctx} task={form === "edit" ? t : undefined} parent={form === "sub" ? t : undefined} close={() => setForm(null)} />;
+  const editable = p.me.is_leader && (!p.locked_at || t.pending);
+  return (
+    <div className="stack-lg">
+      <TaskFacts task={t} tasks={p.tasks} members={p.members} />
+      {!p.locked_at && <Reason task={t} />}
+      {p.locked_at && <TaskActions {...ctx} task={t} />}
+      {p.me.is_leader && (
+        <div className="row">
+          {!t.parent_id && <button type="button" className="btn" onClick={() => setForm("sub")}><Icon name="plus" />Add a subtask</button>}
+          {editable && <button type="button" className="btn" onClick={() => setForm("edit")}>Edit</button>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -256,90 +317,162 @@ function AcceptBar({ p, act }: Ctx) {
 function Progress(ctx: Ctx) {
   const { p, nameOf } = ctx;
   const [url, setUrl] = useState("");
+  const [adding, setAdding] = useState(false);
   useEffect(() => setUrl(`${location.origin}/v/${p.view_token}`), [p.view_token]);
+  const asked = p.tasks.filter((t) => t.pending && t.owner_id === p.me.id);
   const check = p.tasks.filter((t) => t.status === "submitted" && t.owner_id !== p.me.id);
+  const loose = p.tasks.filter((t) => !t.owner_id);
   const people = [...p.members].sort((a, b) => Number(b.id === p.me.id) - Number(a.id === p.me.id));
   return (
     <>
-      <section aria-label="Activity"><Graph members={p.members} tasks={p.tasks} from={dayOf(p.created_at)} to={p.deadline} fill /></section>
+      {asked.length > 0 && (
+        <section className="stack-lg">
+          <div className="stack" style={{ gap: 6 }}><h2>New for you</h2><p className="muted prose">Your leader added this after everyone agreed on the plan. It only counts if you say yes.</p></div>
+          <ul className="list">{asked.map((t) => <WorkTask key={t.id} {...ctx} task={t} />)}</ul>
+        </section>
+      )}
+      <section aria-label="Project">
+        <Views
+          name={p.name} members={p.members} tasks={p.tasks} events={p.events} created_at={p.created_at} deadline={p.deadline}
+          tabs={["map", "timeline", "activity", "history", "list"]} detail={(id) => <TaskPanel {...ctx} id={id} />}
+          tools={p.me.is_leader && <button type="button" className="btn" onClick={() => setAdding(true)}><Icon name="plus" />Add a task</button>}
+          list={<div>
+            {loose.length > 0 && <div className="owner"><div className="owner-head"><h3>No owner yet</h3></div><ul className="list">{loose.map((t) => <WorkTask key={t.id} {...ctx} task={t} />)}</ul></div>}
+            {people.map((m) => {
+              const mine = p.tasks.filter((t) => t.owner_id === m.id);
+              return (
+                <div className="owner" key={m.id}>
+                  <div className="owner-head"><h3>{m.name}{m.id === p.me.id && <span className="muted"> (you)</span>}</h3><Hours tasks={mine} /><Diff tasks={mine} /></div>
+                  <ul className="list">{ordered(mine).map((r) => <WorkTask key={r.task.id} {...ctx} task={r.task as Task} sub={r.depth === 1} />)}</ul>
+                </div>
+              );
+            })}
+          </div>}
+        />
+      </section>
+      {adding && <Sheet label="New task" close={() => setAdding(false)}><TaskForm {...ctx} close={() => setAdding(false)} /></Sheet>}
       {check.length > 0 && (
         <section className="stack-lg">
-          <div className="stack" style={{ gap: 6 }}><h2>Check a teammate&apos;s work</h2><p className="muted prose">Open the proof before you confirm. Your name appears next to it.</p></div>
+          <div className="stack" style={{ gap: 6 }}><h2>Check a teammate&apos;s work</h2><p className="muted prose">Open the proof before you confirm. Your name and your rating appear next to it.</p></div>
           <ul className="list">{check.map((t) => <WorkTask key={t.id} {...ctx} task={t} owner={nameOf(t.owner_id)} />)}</ul>
         </section>
       )}
-      <section className="stack-lg">
-        <h2>Tasks</h2>
-        <div>
-          {people.map((m) => {
-            const mine = p.tasks.filter((t) => t.owner_id === m.id).sort((a, b) => a.due_date.localeCompare(b.due_date));
-            return (
-              <div className="owner" key={m.id}>
-                <div className="owner-head"><h3>{m.name}{m.id === p.me.id && <span className="muted"> (you)</span>}</h3><Hours tasks={mine} /><Diff tasks={mine} /></div>
-                <ul className="list">{mine.map((t) => <WorkTask key={t.id} {...ctx} task={t} />)}</ul>
-              </div>
-            );
-          })}
-        </div>
-      </section>
       <section className="stack">
-        <div className="stack" style={{ gap: 6 }}><h2>Professor link</h2><p className="muted prose">Anyone with this link can see tasks, owners, proof and dates. They can&apos;t change anything, and they never see your strengths answers.</p></div>
+        <div className="stack" style={{ gap: 6 }}><h2>Professor link</h2><p className="muted prose">Anyone with this link can see tasks, owners, proof, ratings and history. They can&apos;t change anything, and they never see your strengths answers.</p></div>
         <div className="row">{url && <CopyLink url={url} label="Copy professor link" />}<a className="btn" href={`/v/${p.view_token}`} target="_blank" rel="noopener"><Icon name="out" />Open it</a></div>
       </section>
     </>
   );
 }
 
-function WorkTask({ p, act, nameOf, task: t, owner }: Ctx & { task: Task; owner?: string }) {
-  const [adding, setAdding] = useState(false);
-  const { run, busy, error } = useRun();
-  const mine = t.owner_id === p.me.id;
+function WorkTask({ task: t, owner, sub, ...ctx }: Ctx & { task: Task; owner?: string; sub?: boolean }) {
   const late = isOverdue(t);
   return (
-    <li className="task">
-      <Mark status={t.status} late={late} />
+    <li className={`task${sub ? " sub" : ""}`}>
+      <Mark task={t} />
       <div className="task-main">
         <span className="task-title">{t.title}</span>
         {owner && <span className="small muted">{owner}</span>}
         {t.description && <span className="small muted">{t.description}</span>}
       </div>
       <div className="task-side"><span className={late ? "minus" : undefined}>{late ? "Overdue since" : "Due"} {shortDate(t.due_date)}</span><span>{totalHours([t])}</span></div>
-      <div className="task-more" style={{ marginTop: t.proof_value || owner ? 8 : 0 }}>
-        {t.proof_value ? (owner || t.status === "done" || mine ? <Proof task={t} nameOf={nameOf} /> : <span className="small muted">{STATUS[t.status]}</span>) : !mine && <span className="small muted">{STATUS[t.status]}</span>}
-        {owner && (
-          <div className="row">
-            <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => act({ action: "confirm", task_id: t.id }))}><Icon name="check" />Confirm</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => run(() => act({ action: "return", task_id: t.id }))}>Return for fixes</button>
-          </div>
-        )}
-        {mine && t.status === "todo" && (adding ? <ProofForm act={act} task={t} close={() => setAdding(false)} /> : <div><button type="button" className="btn" onClick={() => setAdding(true)} aria-label={`Add proof for ${t.title}`}>Add proof</button></div>)}
-        <ErrorNote message={error} />
-      </div>
+      <div className="task-more"><TaskActions {...ctx} task={t} /></div>
     </li>
   );
 }
 
-function ProofForm({ act, task, close }: { act: Act; task: Task; close: () => void }) {
-  const [type, setType] = useState<"link" | "text">("link");
+/** Everything this person can do with a task right now, after the plan is locked. */
+function TaskActions({ p, act, nameOf, task: t }: Ctx & { task: Task }) {
+  const [form, setForm] = useState<"proof" | "confirm" | "fix" | null>(null);
   const { run, busy, error } = useRun();
-  const id = `proof-${task.id}`;
+  const mine = t.owner_id === p.me.id;
+  const done = () => setForm(null);
+
+  if (t.pending) {
+    if (!mine) return <p className="small muted">{t.owner_id ? `Waiting for ${nameOf(t.owner_id)} to agree.` : "Nobody has taken this yet. The leader can choose someone."}</p>;
+    return (
+      <div className="stack">
+        <ErrorNote message={error} />
+        <div className="row">
+          <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => act({ action: "agree_task", task_id: t.id }))}><Icon name="check" />Agree</button>
+          <button type="button" className="btn" disabled={busy} onClick={() => run(() => act({ action: "decline_task", task_id: t.id }))}>Decline</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="stack">
+      {t.proof_value && <Proof task={t} nameOf={nameOf} />}
+      {t.status === "todo" && t.review_note && <p className="note"><Icon name="alert" /><span>Sent back: {t.review_note}</span></p>}
+      {t.status === "todo" && !mine && <p className="small muted">{STATE[isOverdue(t) ? "late" : "todo"]}</p>}
+      {t.status === "todo" && mine && (form === "proof" ? <ProofForm act={act} task={t} close={done} /> : <div><button type="button" className="btn" onClick={() => setForm("proof")} aria-label={`Add proof for ${t.title}`}>Add proof</button></div>)}
+      {t.status === "submitted" && !mine && (form === "confirm" ? <ConfirmForm act={act} task={t} close={done} /> : form === "fix" ? <FixForm act={act} task={t} close={done} /> : (
+        <div className="row">
+          <button type="button" className="btn primary" onClick={() => setForm("confirm")}><Icon name="check" />Confirm</button>
+          <button type="button" className="btn" onClick={() => setForm("fix")}>Return for fixes</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const LEVELS = ["", "The work is done, but the proof says little.", "The proof shows the finished work.", "Anyone could check it: a link and an explanation."];
+
+function ConfirmForm({ act, task, close }: { act: Act; task: Task; close: () => void }) {
+  const { run, busy, error } = useRun();
+  const strong = canBeStrong(task);
   const send = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const proof_value = new FormData(e.currentTarget).get("proof");
-    void run(async () => { await act({ action: "submit_proof", task_id: task.id, proof_type: type, proof_value }); close(); });
+    const quality = new FormData(e.currentTarget).get("quality");
+    void run(() => act({ action: "confirm", task_id: task.id, quality }));
   };
   return (
     <form className="edit" onSubmit={send}>
-      <fieldset><legend className="sr">Type of proof</legend>
-        <div className="chips" style={{ marginTop: 0 }}>
-          {(["link", "text"] as const).map((k) => <label className="chip" key={k}><input type="radio" name="type" checked={type === k} onChange={() => setType(k)} /><span>{k === "link" ? "Link" : "Text"}</span></label>)}
-        </div>
+      <fieldset className="levels">
+        <legend className="label">How well does the proof show the work?</legend>
+        {[1, 2, 3].map((n) => (
+          <label key={n} className="level">
+            <input type="radio" name="quality" value={n} required disabled={n === 3 && !strong} />
+            <span><b>{QUALITY[n]}</b><span className="small muted">{n === 3 && !strong ? "Needs both a link and an explanation." : LEVELS[n]}</span></span>
+          </label>
+        ))}
       </fieldset>
-      <div className="field">
-        <label htmlFor={id}>{type === "link" ? "Link to the finished work" : "What you finished"}</label>
-        {type === "link" ? <input key="link" className="input" id={id} name="proof" type="url" required maxLength={2000} placeholder="https://" /> : <textarea key="text" className="input" id={id} name="proof" required maxLength={2000} style={{ minHeight: 96 }} />}
-      </div>
-      <p className="small muted">A teammate has to confirm it. Your professor can see it too.</p>
+      <ErrorNote message={error} />
+      <div className="row"><button className="btn primary" disabled={busy}>Confirm task</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
+    </form>
+  );
+}
+
+function FixForm({ act, task, close }: { act: Act; task: Task; close: () => void }) {
+  const { run, busy, error } = useRun();
+  const id = useId();
+  const send = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const note = new FormData(e.currentTarget).get("note");
+    void run(() => act({ action: "return", task_id: task.id, note }));
+  };
+  return (
+    <form className="edit" onSubmit={send}>
+      <div className="field"><label htmlFor={id}>What needs fixing?</label><input className="input" id={id} name="note" required maxLength={300} autoFocus placeholder="The second chart has no labels" /></div>
+      <ErrorNote message={error} />
+      <div className="row"><button className="btn primary" disabled={busy}>Send back</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
+    </form>
+  );
+}
+
+function ProofForm({ act, task, close }: { act: Act; task: Task; close: () => void }) {
+  const { run, busy, error } = useRun();
+  const id = useId();
+  const send = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.currentTarget));
+    void run(async () => { await act({ action: "submit_proof", task_id: task.id, ...body }); close(); });
+  };
+  return (
+    <form className="edit" onSubmit={send}>
+      <div className="field"><label htmlFor={`${id}l`}>Link to the finished work</label><input className="input" id={`${id}l`} name="proof_link" type="url" maxLength={2000} placeholder="https://" /></div>
+      <div className="field"><label htmlFor={`${id}n`}>What did you do?</label><textarea className="input" id={`${id}n`} name="proof_note" maxLength={2000} style={{ minHeight: 96 }} placeholder="Cleaned 64 answers and removed 3 incomplete ones" /></div>
+      <p className="small muted">Fill in both for strong proof. A teammate rates it, and your professor can see it.</p>
       <ErrorNote message={error} />
       <div className="row"><button className="btn primary" disabled={busy}>Submit proof</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
     </form>

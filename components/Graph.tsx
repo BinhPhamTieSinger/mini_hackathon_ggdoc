@@ -57,7 +57,7 @@ export function Graph({ members, tasks, from, to, fill = false }: Props) {
                 const sent = mine.filter((t) => t.submitted_at && dayOf(t.submitted_at) === d);
                 const done = sent.filter((t) => t.status === "done");
                 const waiting = sent.filter((t) => t.status === "submitted");
-                const due = mine.filter((t) => t.due_date === d && t.status === "todo");
+                const due = mine.filter((t) => t.due_date === d && t.status === "todo" && !t.pending);
                 const late = due.some((t) => isOverdue(t, now));
                 const style = { "--d": i } as CSSProperties;
                 if (!sent.length && !due.length) return <span key={m.id + d} className="cell" style={style} aria-hidden="true" />;
