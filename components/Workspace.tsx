@@ -316,7 +316,12 @@ function AIButton({ run, on, primary, busyText, onClick, children }: { run: Run;
   return <button type="button" className={`btn${primary ? " primary" : ""}`} disabled={run.busy} aria-busy={busy} onClick={onClick}>{busy ? <><Dots />{busyText}</> : children}</button>;
 }
 
-const Reason = ({ task: t }: { task: Task }) => (t.reason ? <span className={t.reason === BY_LEADER ? "small muted" : "small"}>{t.reason}</span> : null);
+const Reason = ({ task: t }: { task: Task }) => (t.reason ? (
+  <>
+    <span className={t.reason === BY_LEADER ? "small muted" : "small"}>{t.reason}</span>
+    {t.because && t.reason !== BY_LEADER && <span className="small muted">You wrote: <mark className="found">{t.because.quote}</mark></span>}
+  </>
+) : null);
 
 function PlanTask({ task: t, sub, ...ctx }: Ctx & { task: Task; sub: boolean }) {
   const [open, setOpen] = useState(false);

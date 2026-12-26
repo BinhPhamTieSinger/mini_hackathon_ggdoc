@@ -158,7 +158,7 @@ async function runAI(id: string, token: string | null, kind: "list_tasks" | "ass
       });
       p.tasks = made.map(({ part_of, task }) => ({ ...task, parent_id: ids.get(part_of) ?? null }));
     }
-    for (const a of assignments ?? []) Object.assign(findTask(p, a.task_id), { owner_id: a.member_id, partner_ids: [], reason: a.reason });
+    for (const a of assignments ?? []) Object.assign(findTask(p, a.task_id), { owner_id: a.member_id, partner_ids: [], reason: a.reason, because: a.quote ? { by: a.member_id, quote: a.quote } : undefined });
     planChanged(p);
     log(p, drafts ? "listed" : "divided", whoIs(p, token), new Date().toISOString(), { count: p.tasks.length });
   });

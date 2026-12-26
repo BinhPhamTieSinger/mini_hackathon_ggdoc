@@ -1,5 +1,6 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { AppError, LIMITS, balance, clampDue, clampHours, clampStart, splitHours, today } from "./rules.ts";
+import { type Evidence, findQuote } from "./evidence.ts";
 import type { AICheck, Project, Task } from "./types.ts";
 
 const RULES = `Rules:
@@ -13,6 +14,7 @@ Cover everything the brief requires. Make small tasks of about 1 to 4 hours each
 Give every task a realistic due_date (YYYY-MM-DD) between today and the deadline, in a sensible working order. Spread the dates out instead of putting them all at the end.
 Give every task a start_date (YYYY-MM-DD) on or before its due_date. When one task needs another to be finished first, start it after that one is due.
 "skill" is a short phrase such as "data analysis" or "writing".
+"strengths" is what each member wrote about themselves. Use it only to decide where one task ends and the next begins, so that work needing different skills lands in different tasks and each task suits one kind of person. The brief alone decides what has to be done: never add, drop or change work because of what someone is good at. Never mention members or what they wrote in a task.
 Only when a piece of work needs more than about 4 hours, break it up: list a main task for putting it together, and list its parts as separate tasks whose "part_of" is the exact title of that main task. Every task has its own hours, so don't count the same work twice. Everywhere else, "part_of" is an empty string.
 ${RULES}`;
 
@@ -31,6 +33,7 @@ const ASSIGN = `You assign the tasks of a student group project to its members.
 - Strengths decide WHICH tasks someone gets, never HOW MUCH work. Someone who says they are bad at everything, or who gave no answer, still gets an equal share.
 - When someone wants to learn a skill, give them a suitable task in it if you can.
 - "reason" is one short, respectful sentence addressed to nobody in particular, such as "Comfortable with Excel and free on weekends." Do not mention weaknesses.
+- "quote" is the part of that member's profile_text that fits this task best, at most 12 words, copied exactly. Use an empty string when nothing in it fits.
 ${RULES}`;
 
 const TASKS_SCHEMA = {
@@ -81,8 +84,8 @@ const ASSIGN_SCHEMA = {
       type: "array",
       items: {
         type: "object",
-        properties: { task_id: { type: "string" }, member_id: { type: "string" }, reason: { type: "string" } },
-        required: ["task_id", "member_id", "reason"],
+        properties: { task_id: { type: "string" }, member_id: { type: "string" }, reason: { type: "string" }, quote: { type: "string", description: "Exact words from this member's profile_text, or empty" } },
+        required: ["task_id", "member_id", "reason", "quote"],
       },
     },
   },
@@ -90,7 +93,7 @@ const ASSIGN_SCHEMA = {
 };
 
 const READ_PROFILE = `You read a student's CV, report or GitHub profile and describe what they can bring to a group assignment.
-- "skills": up to 10 short skill names the text gives evidence for, most useful first, such as "Python", "Video editing" or "Academic writing".
+- "skills": up to 10 short skill names the text gives evidence for, most useful first. "name" is the skill, such as "Python", "Video editing" or "Academic writing". "quote" is the shortest part of the text that shows it, at most 12 words, copied exactly, in the language of the text. Leave out a skill when no words show that this person has it, for example when they only want to learn it or someone else did the work.
 - "summary": one to three plain sentences about what they have done and can do. Write "I", as if the student wrote it.
 - Leave out names, contact details, addresses, age, gender, health, religion, family, nationality and grades.
 - If the text says nothing about skills, return an empty list and an empty summary.
@@ -100,7 +103,7 @@ const READ_PROFILE = `You read a student's CV, report or GitHub profile and desc
 
 const PROFILE_SCHEMA = {
   type: "object",
-  properties: { skills: { type: "array", items: { type: "string" } }, summary: { type: "string" } },
+  properties: { skills: { type: "array", items: { type: "object", properties: { name: { type: "string" }, quote: { type: "string", description: "Exact words from the document" } }, required: ["name", "quote"] } }, summary: { type: "string" } },
   required: ["skills", "summary"],
 };
 
@@ -245,7 +248,7 @@ export async function splitTask(p: Project, t: Task): Promise<Part[]> {
 }
 
 export async function listTasks(p: Project): Promise<DraftTask[]> {
-  const raw = await ask(LIST_TASKS, { brief: p.brief_text, today: today(), deadline: p.deadline, number_of_members: p.members.length }, TASKS_SCHEMA, AI_TIME, true);
+  const raw = await ask(LIST_TASKS, { brief: p.brief_text, today: today(), deadline: p.deadline, number_of_members: p.members.length, strengths: p.members.map((m) => m.profile_text).filter(Boolean) }, TASKS_SCHEMA, AI_TIME, true);
   const tasks = readTasks(raw, p.deadline);
   if (tasks.length < p.members.length) throw new AppError(502, "AI returned too few tasks. Try again, or add them by hand.");
   return tasks;
@@ -255,21 +258,30 @@ export async function listTasks(p: Project): Promise<DraftTask[]> {
 const ADDRESS = /^.*\b\d+[^\n]*(?:\bstreet\b|\broad\b|\bavenue\b|\bward\b|\bdistrict\b|đường|phường|quận)[^\n]*$/gim;
 export const redact = (s: string) => s.replace(ADDRESS, (line) => (line.length < 140 ? "" : line)).replace(/[^\s@<>()]+@[^\s@<>()]+\.\w+/g, "").replace(/(?:\+\d|\b0\d)[\d\s().-]{6,}\d/g, "");
 
-export type Profile = { skills: string[]; summary: string };
+/** Every skill comes with the words it was found in. */
+export type Profile = { skills: string[]; evidence: Evidence[]; summary: string };
 
-export function readProfileAnswer(raw: unknown): Profile {
+/** AI has to quote the document for each skill. A skill whose words aren't really there is dropped, so AI can't make one up. */
+export function readProfileAnswer(raw: unknown, document: string): Profile {
   const r = raw as { skills?: unknown; summary?: unknown } | null;
-  const skills = (Array.isArray(r?.skills) ? r.skills : []).filter((s): s is string => typeof s === "string").map((s) => s.trim().slice(0, 40)).filter(Boolean);
-  return { skills: [...new Set(skills)].slice(0, 10), summary: typeof r?.summary === "string" ? r.summary.trim().slice(0, 500) : "" };
+  const evidence = new Map<string, Evidence>();
+  for (const s of (Array.isArray(r?.skills) ? r.skills : []) as { name?: unknown; quote?: unknown }[]) {
+    if (typeof s?.name !== "string" || typeof s.quote !== "string" || s.quote.length > 300) continue;
+    const skill = s.name.trim().slice(0, 40);
+    if (skill && !evidence.has(skill) && evidence.size < 10 && findQuote(document, s.quote)) evidence.set(skill, { skill, quote: s.quote.trim() });
+  }
+  return { skills: [...evidence.keys()], evidence: [...evidence.values()], summary: typeof r?.summary === "string" ? r.summary.trim().slice(0, 500) : "" };
 }
 
 export async function readProfile(document: string): Promise<Profile> {
-  const found = readProfileAnswer(await ask(READ_PROFILE, { document: redact(document) }, PROFILE_SCHEMA));
+  const sent = redact(document);
+  const found = readProfileAnswer(await ask(READ_PROFILE, { document: sent }, PROFILE_SCHEMA), sent);
   if (!found.skills.length && !found.summary) throw new AppError(422, "AI didn't find any skills in that. Try another file, or answer the questions below.");
   return found;
 }
 
-export type Assignment = { task_id: string; member_id: string; reason: string };
+/** `quote` is empty unless those words really are in what the member wrote. */
+export type Assignment = { task_id: string; member_id: string; reason: string; quote: string };
 
 /** `broken` means the plan can't be used at all. `uneven` can be shown with a warning. */
 export function checkAssignments(p: Project, raw: unknown): { list: Assignment[]; broken: string[]; uneven: string[] } {
@@ -295,7 +307,8 @@ export function checkAssignments(p: Project, raw: unknown): { list: Assignment[]
     const b = balance(p.members, p.tasks.map((t) => ({ owner_id: owner.get(t.id)!, estimated_hours: t.estimated_hours })));
     for (const id of b.off) uneven.push(`Member ${id} has ${b.hours.get(id)} hours, but must have between ${(b.average * 0.8).toFixed(1)} and ${(b.average * 1.2).toFixed(1)}.`);
   }
-  return { list: list.map((a) => ({ ...a, reason: typeof a?.reason === "string" ? a.reason.trim().slice(0, 300) : "" })), broken, uneven };
+  const said = (a: Assignment) => (typeof a?.quote === "string" && a.quote.length <= 300 && findQuote(p.members.find((m) => m.id === a.member_id)?.profile_text ?? "", a.quote) ? a.quote.trim() : "");
+  return { list: list.map((a) => ({ ...a, reason: typeof a?.reason === "string" ? a.reason.trim().slice(0, 300) : "", quote: said(a) })), broken, uneven };
 }
 
 export async function assignTasks(p: Project): Promise<Assignment[]> {
@@ -304,11 +317,11 @@ export async function assignTasks(p: Project): Promise<Assignment[]> {
     members: p.members.map((m) => ({ id: m.id, profile_text: m.profile_text || "(no answer given)" })),
   };
   const started = Date.now();
-  const first = checkAssignments(p, await ask(ASSIGN, input, ASSIGN_SCHEMA));
+  const first = checkAssignments(p, await ask(ASSIGN, input, ASSIGN_SCHEMA, AI_TIME, true));
   if (!first.broken.length && !first.uneven.length) return first.list;
 
   const problems = [...first.broken, ...first.uneven];
-  const retry = await ask(ASSIGN, { ...input, previous_answer: first.list, problems_to_fix: problems }, ASSIGN_SCHEMA, Math.max(1, started + AI_TIME - Date.now()))
+  const retry = await ask(ASSIGN, { ...input, previous_answer: first.list, problems_to_fix: problems }, ASSIGN_SCHEMA, Math.max(1, started + AI_TIME - Date.now()), true)
     .then((raw) => checkAssignments(p, raw))
     .catch((e) => {
       // A usable but uneven first plan is still better than an error.

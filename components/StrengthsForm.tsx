@@ -1,6 +1,7 @@
 "use client";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { api } from "@/lib/client";
+import { type Evidence, markedLines } from "@/lib/evidence";
 import { readGithub, readPdf } from "@/lib/read";
 import { LIMITS } from "@/lib/rules";
 import { FilePick } from "./FilePick";
@@ -19,7 +20,21 @@ function Choices({ legend, name }: { legend: string; name: string }) {
   );
 }
 
-type Profile = { skills: string[]; summary: string };
+type Profile = { skills: string[]; evidence: Evidence[]; summary: string; document: string };
+
+/** The student's own words with the evidence underlined, so they can see where each skill came from. */
+function Found({ document, evidence, off, at }: { document: string; evidence: Evidence[]; off: string[]; at: string | null }) {
+  const lines = markedLines(document, evidence.filter((e) => !off.includes(e.skill)));
+  if (!lines.length) return null;
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <p className="label">Where we found them</p>
+      <div className="found-text" tabIndex={0} role="group" aria-label="Your text with the evidence underlined">
+        {lines.map((line, i) => <p key={i}>{line.map((x, n) => (x.skills.length ? <mark key={n} className={`found${at && x.skills.includes(at) ? " on" : ""}`} title={x.skills.join(", ")}>{x.text}</mark> : <span key={n}>{x.text}</span>))}</p>)}
+      </div>
+    </div>
+  );
+}
 
 /** Reads a CV or GitHub profile, then shows what AI found so the student can fix it. Nothing is saved until they submit. */
 function Import({ joinToken }: { joinToken: string }) {
@@ -27,11 +42,16 @@ function Import({ joinToken }: { joinToken: string }) {
   const [busy, setBusy] = useState<"pdf" | "github" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [off, setOff] = useState<string[]>([]);
+  const [at, setAt] = useState<string | null>(null);
   const read = async (kind: "pdf" | "github", get: () => Promise<string>) => {
     setBusy(kind);
     setError(null);
     try {
-      setFound(await api<Profile>(`/api/join/${joinToken}/profile`, { body: { document: await get() } }));
+      const document = await get();
+      const answer = await api<Omit<Profile, "document">>(`/api/join/${joinToken}/profile`, { body: { document } });
+      setOff([]);
+      setFound({ ...answer, document });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -58,9 +78,14 @@ function Import({ joinToken }: { joinToken: string }) {
           {found.skills.length > 0 && (
             <fieldset>
               <legend className="label">Skills we found. Turn off any that aren&apos;t right.</legend>
-              <div className="chips">{found.skills.map((s) => <label className="chip" key={s}><input type="checkbox" name="found" value={s} defaultChecked /><span>{s}</span></label>)}</div>
+              <div className="chips">{found.skills.map((s) => (
+                <label className="chip" key={s} onMouseEnter={() => setAt(s)} onMouseLeave={() => setAt(null)}>
+                  <input type="checkbox" name="found" value={s} checked={!off.includes(s)} onChange={(e) => setOff(e.target.checked ? off.filter((x) => x !== s) : [...off, s])} onFocus={() => setAt(s)} onBlur={() => setAt(null)} /><span>{s}</span>
+                </label>
+              ))}</div>
             </fieldset>
           )}
+          <Found document={found.document} evidence={found.evidence} off={off} at={at} />
           <div className="field"><label htmlFor="about">About you</label><textarea className="input" id="about" name="about" maxLength={600} defaultValue={found.summary} style={{ minHeight: 96 }} /></div>
         </div>
       )}

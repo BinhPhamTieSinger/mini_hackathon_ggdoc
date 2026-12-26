@@ -586,7 +586,8 @@ export function memberView(p: Project, me: Member): MemberView {
     me: { id: me.id, name: me.name, is_leader: me.is_leader, profile_text: me.profile_text },
     members: p.members.map((m) => ({ id: m.id, name: m.name, is_leader: m.is_leader, answered: !!m.profile_text, accepted: !!m.accepted_at })),
     leader_votes: Object.entries(p.leader_votes).map(([by, id]) => ({ by, for: id })),
-    tasks: p.tasks, events: p.events,
+    // Words from someone's answers go back to that person only, and only while the task is theirs.
+    tasks: p.tasks.map((t) => (t.because && (t.because.by !== me.id || t.owner_id !== me.id) ? { ...t, because: undefined } : t)), events: p.events,
   };
 }
 
@@ -594,6 +595,6 @@ export function professorView(p: Project): ProfessorView {
   return {
     name: p.name, deadline: p.deadline, created_at: p.created_at, locked_at: p.locked_at, status: statusOf(p), is_sample: p.is_sample,
     members: p.members.map((m) => ({ id: m.id, name: m.name })),
-    tasks: p.tasks.map(({ reason: _reason, skill: _skill, review_note: _note, offer: _offer, ...t }) => ({ ...t, ai_check: t.ai_check && { ...t.ai_check, note: "" } })), events: p.events,
+    tasks: p.tasks.map(({ reason: _reason, because: _because, skill: _skill, review_note: _note, offer: _offer, ...t }) => ({ ...t, ai_check: t.ai_check && { ...t.ai_check, note: "" } })), events: p.events,
   };
 }

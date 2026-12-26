@@ -51,6 +51,8 @@ export type Task = {
   /** Added after the plan was locked, and its owner hasn't agreed to it yet. */
   pending: boolean;
   reason: string;
+  /** What the owner wrote that fits this task. Only they ever receive it, because it comes from their own answers. */
+  because?: { by: string; quote: string };
   status: TaskStatus;
   proof_type: ProofType | null;
   /** A link, a written note, or "projectId.fileId" for an uploaded file. */
@@ -146,7 +148,7 @@ export type MemberView = {
   events: HistoryEvent[];
 };
 
-export type ProfessorTask = Omit<Task, "reason" | "skill" | "review_note" | "offer">;
+export type ProfessorTask = Omit<Task, "reason" | "because" | "skill" | "review_note" | "offer">;
 
 /** What the professor receives: no strengths answers, and no reasons, which can hint at them. */
 export type ProfessorView = {

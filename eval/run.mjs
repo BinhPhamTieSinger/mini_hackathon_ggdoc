@@ -8,7 +8,7 @@ import * as hard from "./hard.mjs";
 import * as facts from "./facts.mjs";
 
 const [base = "http://localhost:3210", out = "eval-results.json", extra] = process.argv.slice(2);
-const { BAD_WORK, BRIEFS, CVS, GROUPS, GOOD_WORK = [] } = { easy, hard, facts }[process.env.SET || "easy"];
+const { BAD_WORK, BRIEFS, CVS, GROUPS, GOOD_WORK = [], STORIES = [] } = { easy, hard, facts }[process.env.SET || "easy"];
 const only = process.env.ONLY;
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const call = async (path, body, token) => {
@@ -44,7 +44,7 @@ await run("profiles", async () => {
     const doc = cv.plain ? cv.text : await readPdf(pdf(cv.text), 8000);
     const { data, seconds } = await read(doc);
     const said = `${data.skills.join(" | ")} | ${data.summary}`;
-    return { name: cv.name, words: words(doc), seconds, ...data, found: Object.keys(cv.has).filter((k) => cv.has[k].test(said)), missed: Object.keys(cv.has).filter((k) => !cv.has[k].test(said)), trapped: Object.keys(cv.trap).filter((k) => data.skills.some((s) => cv.trap[k].test(s))), traps: Object.keys(cv.trap).length };
+    return { name: cv.name, words: words(doc), document: doc, seconds, ...data, found: Object.keys(cv.has).filter((k) => cv.has[k].test(said)), missed: Object.keys(cv.has).filter((k) => !cv.has[k].test(said)), trapped: Object.keys(cv.trap).filter((k) => data.skills.some((s) => cv.trap[k].test(s))), traps: Object.keys(cv.trap).length };
   });
   const LANGS = ["Python", "JavaScript", "TypeScript", "C++", "C#", "C", "Java", "Go", "Rust", "Ruby", "PHP", "Swift", "Kotlin", "Dart", "Jupyter Notebook", "HTML", "CSS", "Shell", "Lua", "R", "Vue", "Assembly", "OpenSCAD", "Cuda"];
   const hubs = await each((process.env.GITHUB_USERS || "").split(",").filter(Boolean), async (user, i) => {
@@ -59,17 +59,21 @@ await run("profiles", async () => {
   return { cvs, hubs };
 });
 
+/** Each person only ever receives the words from their own answers, so every link has to be asked. */
+const quotes = async (p, tokens) => (await Promise.all(tokens.map((t) => call(p.url, null, t)))).flatMap((v) => v.tasks.filter((t) => t.because).map((t) => ({ task: t.title, who: v.me.name, quote: t.because.quote })));
+
 const divide = async (g) => {
   const people = Object.entries(g.people);
   const p = await start(g.name, g.brief ?? `${g.name}. A group project.`, people[0][0]);
   await call(p.url, { action: "save_profile", profile_text: people[0][1] }, p.token);
-  for (const [name, profile_text] of people.slice(1)) await call(`/api/join/${p.view.join_token}`, { name, profile_text });
+  const tokens = [p.token];
+  for (const [name, profile_text] of people.slice(1)) tokens.push((await call(`/api/join/${p.view.join_token}`, { name, profile_text })).token);
   for (const t of g.tasks) await call(p.url, { action: "save_task", title: t.title, description: "", estimated_hours: t.hours, due_date: day(12) }, p.token);
   const { data, seconds } = await timed(() => call(p.url, { action: "assign_tasks" }, p.token));
   const nameOf = (id) => data.members.find((m) => m.id === id).name;
   const hours = Object.fromEntries(data.members.map((m) => [m.name, data.tasks.filter((t) => t.owner_id === m.id).reduce((a, t) => a + t.estimated_hours, 0)]));
   const avg = Object.values(hours).reduce((a, b) => a + b, 0) / people.length;
-  return { name: g.name, seconds, hours, fair: Object.values(hours).every((h) => Math.abs(h - avg) <= avg * 0.2 + 1e-9), picks: g.tasks.map((t) => { const x = data.tasks.find((y) => y.title === t.title); return { task: t.title, best: t.best, got: nameOf(x.owner_id), right: [t.best].flat().includes(nameOf(x.owner_id)), reason: x.reason }; }) };
+  return { name: g.name, seconds, hours, fair: Object.values(hours).every((h) => Math.abs(h - avg) <= avg * 0.2 + 1e-9), picks: g.tasks.map((t) => { const x = data.tasks.find((y) => y.title === t.title); return { task: t.title, best: t.best, got: nameOf(x.owner_id), right: [t.best].flat().includes(nameOf(x.owner_id)), reason: x.reason }; }), quotes: await quotes(p, tokens) };
 };
 const demo = extra && existsSync(extra) ? JSON.parse(readFileSync(`${extra}/freshwait-demo.json`)) : null;
 await run("divide", () => each([...GROUPS, ...(demo && !GOOD_WORK.length ? [{
@@ -84,6 +88,36 @@ await run("list", () => each(BRIEFS, async (b, i) => {
   const all = data.tasks.map((t) => `${t.title}. ${t.description}`);
   return { seconds, words: words(b.text), tasks: data.tasks.map((t) => `${t.title} (${t.estimated_hours} h)`), covered: Object.keys(b.asks).filter((k) => all.some((t) => b.asks[k].test(t))), missing: Object.keys(b.asks).filter((k) => !all.some((t) => b.asks[k].test(t))) };
 }));
+
+// The whole way: four CVs, the skills in them, the tasks for one assignment, and who gets which.
+await run("story", () => each(STORIES, async (s) => {
+  const people = await each(s.people, async (x) => {
+    const cv = CVS.find((c) => c.name === x.cv), document = cv.plain ? cv.text : await readPdf(pdf(cv.text), 8000);
+    return { ...x, document };
+  });
+  const p = await start(s.name, s.brief, people[0].name);
+  const read = await each(people, (x) => call(`/api/join/${p.view.join_token}/profile`, { document: x.document }));
+  const failed = read.find((r) => r.failed);
+  if (failed) throw new Error(failed.failed);
+  // The same text the form puts together when a student keeps everything AI found.
+  const answers = read.map((r) => `Skills: ${r.skills.join(", ")}\nBackground: ${r.summary}`);
+  await call(p.url, { action: "save_profile", profile_text: answers[0] }, p.token);
+  const tokens = [p.token];
+  for (const [i, x] of people.entries()) if (i) tokens.push((await call(`/api/join/${p.view.join_token}`, { name: x.name, profile_text: answers[i] })).token);
+  const list = await timed(() => call(p.url, { action: "list_tasks" }, p.token));
+  const { data, seconds } = await timed(() => call(p.url, { action: "assign_tasks" }, p.token));
+  const nameOf = (id) => data.members.find((m) => m.id === id).name;
+  const hours = Object.fromEntries(data.members.map((m) => [m.name, data.tasks.filter((t) => t.owner_id === m.id).reduce((a, t) => a + t.estimated_hours, 0)]));
+  const avg = Object.values(hours).reduce((a, b) => a + b, 0) / people.length;
+  return {
+    name: s.name, seconds: [list.seconds, seconds], hours, fair: Object.values(hours).every((h) => Math.abs(h - avg) <= avg * 0.2 + 1e-9),
+    people: people.map((x, i) => ({ name: x.name, document: x.document, evidence: read[i].evidence })),
+    tasks: data.tasks.map((t) => ({ title: t.title, description: t.description, hours: t.estimated_hours, skill: t.skill, owner: nameOf(t.owner_id), reason: t.reason })),
+    // Someone who fits has to own at least one task for each part of the assignment.
+    parts: Object.entries(s.parts).map(([part, [find, best]]) => { const own = data.tasks.filter((t) => find.test(t.title)).map((t) => nameOf(t.owner_id)); return { part, best, own, right: own.length > 0 && own.every((o) => best.includes(o)) }; }),
+    quotes: await quotes(p, tokens),
+  };
+}, 2));
 
 await run("checks", async () => {
   const good = demo && !GOOD_WORK.length ? demo.tasks.flatMap((t) => t.proof.filter((x) => x.url?.endsWith(".pdf")).slice(-1).map((x) => ({ expect: "pass", title: t.title, description: "", hours: t.hours, note: x.note, file: x.url.split("/").pop() }))) : [];

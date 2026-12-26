@@ -141,6 +141,8 @@ This is counting, not judging. It can't tell whether 500 words are good ones, an
 
 Upload a CV as a PDF or enter a GitHub username. AI suggests skills and a short introduction, and the student corrects them before joining.
 
+**AI has to show where it found each skill.** It quotes the exact words, and the page underlines them in the student's own text. Plain code checks that those words are really there. If they aren't, the skill is dropped ([`lib/evidence.ts`](lib/evidence.ts)). Tasks work the same way: next to each task, its owner sees the words of theirs that it was matched to. Nobody else receives those words.
+
 ## Where AI is used, and what it costs
 
 AI drafts the plan and people agree to it. AI can also check finished work, and a teammate can overrule it. It never ranks people.
@@ -161,7 +163,7 @@ The live demo runs on the developer's own key, so there are limits: 30 planning 
 
 ## Privacy
 
-- Strengths answers go to the AI service (Google Gemini, through Runware when its key is set). The professor never sees them. Teammates see only the short reason on each task.
+- Strengths answers go to the AI service (Google Gemini, through Runware when its key is set). The professor never sees them. Teammates see only the short reason on each task. The words a task was matched to are sent only to the person who wrote them.
 - A CV stays on the student's device. Only its text is sent to the AI, without email addresses, phone numbers and lines that look like a street address. The text isn't saved. The student's name isn't removed.
 - Written work is sent to the AI service when it's handed in, and the form says so. Only the number of words and AI's one-sentence note are saved, never the text it read. Photos are never sent.
 - Uploaded files are stored with the project. Anyone who has a file's link can open it.
