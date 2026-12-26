@@ -137,7 +137,10 @@ async function askGoogle(apiKey: string, system: string, input: unknown, schema:
   return readJson(res.text ?? "");
 }
 
-async function ask(system: string, input: unknown, schema: unknown, timeout: number): Promise<unknown> {
+/** Netlify stops a request after 30 seconds. Giving up earlier leaves time to save and to say what went wrong. */
+const AI_TIME = 25_000;
+
+async function ask(system: string, input: unknown, schema: unknown, timeout = AI_TIME): Promise<unknown> {
   const { RUNWARE_API_KEY, GEMINI_API_KEY } = process.env;
   if (!RUNWARE_API_KEY && !GEMINI_API_KEY) throw new AppError(503, "AI isn't set up on this site yet. You can add and assign tasks by hand.");
   const signal = AbortSignal.timeout(timeout);
@@ -215,7 +218,7 @@ export async function reviewWork(p: Project, t: Task, work: string): Promise<Rev
     student_note: t.proof_note ?? "",
     work: work.slice(0, LIMITS.work), work_was_cut_off: work.length > LIMITS.work,
   };
-  return readReview(await ask(REVIEW, input, REVIEW_SCHEMA, 40000), t);
+  return readReview(await ask(REVIEW, input, REVIEW_SCHEMA), t);
 }
 
 export type Part = Omit<DraftTask, "skill" | "part_of">;
@@ -239,13 +242,13 @@ export async function splitTask(p: Project, t: Task): Promise<Part[]> {
     task: { title: t.title, description: t.description, hours: t.estimated_hours - kept(t), start_date: t.start_date, due_date: t.due_date },
     other_tasks: p.tasks.filter((x) => x.id !== t.id).map((x) => x.title),
   };
-  const parts = readParts(await ask(SPLIT_TASK, input, SPLIT_SCHEMA, 40000), t);
+  const parts = readParts(await ask(SPLIT_TASK, input, SPLIT_SCHEMA), t);
   if (parts.length < 2) throw new AppError(502, "AI couldn't split this one. Add subtasks by hand instead.");
   return parts;
 }
 
 export async function listTasks(p: Project): Promise<DraftTask[]> {
-  const raw = await ask(LIST_TASKS, { brief: p.brief_text, today: today(), deadline: p.deadline, number_of_members: p.members.length }, TASKS_SCHEMA, 50000);
+  const raw = await ask(LIST_TASKS, { brief: p.brief_text, today: today(), deadline: p.deadline, number_of_members: p.members.length }, TASKS_SCHEMA);
   const tasks = readTasks(raw, p.deadline);
   if (tasks.length < p.members.length) throw new AppError(502, "AI returned too few tasks. Try again, or add them by hand.");
   return tasks;
@@ -264,7 +267,7 @@ export function readProfileAnswer(raw: unknown): Profile {
 }
 
 export async function readProfile(document: string): Promise<Profile> {
-  const found = readProfileAnswer(await ask(READ_PROFILE, { document: redact(document) }, PROFILE_SCHEMA, 40000));
+  const found = readProfileAnswer(await ask(READ_PROFILE, { document: redact(document) }, PROFILE_SCHEMA));
   if (!found.skills.length && !found.summary) throw new AppError(422, "AI didn't find any skills in that. Try another file, or answer the questions below.");
   return found;
 }
@@ -303,11 +306,12 @@ export async function assignTasks(p: Project): Promise<Assignment[]> {
     tasks: p.tasks.map(({ id, title, description, skill, estimated_hours, due_date }) => ({ id, title, description, skill, estimated_hours, due_date })),
     members: p.members.map((m) => ({ id: m.id, profile_text: m.profile_text || "(no answer given)" })),
   };
-  const first = checkAssignments(p, await ask(ASSIGN, input, ASSIGN_SCHEMA, 27000));
+  const started = Date.now();
+  const first = checkAssignments(p, await ask(ASSIGN, input, ASSIGN_SCHEMA));
   if (!first.broken.length && !first.uneven.length) return first.list;
 
   const problems = [...first.broken, ...first.uneven];
-  const retry = await ask(ASSIGN, { ...input, previous_answer: first.list, problems_to_fix: problems }, ASSIGN_SCHEMA, 27000)
+  const retry = await ask(ASSIGN, { ...input, previous_answer: first.list, problems_to_fix: problems }, ASSIGN_SCHEMA, Math.max(1, started + AI_TIME - Date.now()))
     .then((raw) => checkAssignments(p, raw))
     .catch((e) => {
       // A usable but uneven first plan is still better than an error.

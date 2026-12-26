@@ -102,13 +102,24 @@ export async function spendToday(limit = Number(process.env.AI_DAILY_LIMIT) || 4
     g.__ai.n += 1;
     return;
   }
-  const usage = getStore({ name: "usage", consistency: "strong" });
-  for (let attempt = 0; attempt < 12; attempt++) {
-    const r = await usage.getWithMetadata(day, { type: "json" });
-    const n = Number((r?.data as { n?: number } | undefined)?.n ?? 0);
-    if (n >= limit) throw full();
-    if ((await usage.setJSON(day, { n: n + 1 }, r?.etag ? { onlyIfMatch: r.etag } : { onlyIfNew: true })).modified) return;
-    await new Promise((ok) => setTimeout(ok, 30 + Math.random() * 60 * (attempt + 1)));
-  }
-  throw new AppError(503, "Lots of people are using AI at once. Try again.");
+  // Long enough that it can never be opened as a project ID.
+  const key = `ai-calls-on-day-${day}`;
+  const count = async () => {
+    const usage = getStore({ name: "projects", consistency: "strong" });
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const r = await usage.getWithMetadata(key, { type: "json" });
+      const n = Number((r?.data as { n?: number } | undefined)?.n ?? 0);
+      if (n >= limit) return "full";
+      if ((await usage.setJSON(key, { n: n + 1 }, r?.etag ? { onlyIfMatch: r.etag } : { onlyIfNew: true })).modified) return "ok";
+      await new Promise((ok) => setTimeout(ok, 30 + Math.random() * 60 * (attempt + 1)));
+    }
+    return "busy";
+  };
+  // A counter that is down must not take every AI step with it. Each project still has its own limits.
+  const result = await Promise.race([
+    count().catch((e) => `failed: ${e instanceof Error ? e.message.slice(0, 200) : e}`),
+    new Promise<string>((ok) => setTimeout(() => ok("too slow"), 2500)),
+  ]);
+  if (result === "full") throw full();
+  if (result !== "ok") console.error("Daily AI counter:", result);
 }
