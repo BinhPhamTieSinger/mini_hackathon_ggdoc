@@ -4,6 +4,8 @@
 
 Live site: **https://splitty-groups.netlify.app** (choose "Open a sample project" to look around without signing up, and switch between the four members to see what each one can do)
 
+Pitch slides: [Splitty_pitch.pdf](docs/Splitty_pitch.pdf)
+
 ![A project drawn as a tree: the project in the middle, one branch per person, and their tasks with proof at the ends](docs/images/map.jpg)
 
 ## The problem
